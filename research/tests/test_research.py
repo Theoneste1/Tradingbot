@@ -171,6 +171,104 @@ class TestDataIntegrity(unittest.TestCase):
         self.assertEqual(int(h4["n"][~h4["complete"]][0]), 18)
 
 
+def _day_bars(day0, start_min, end_min, holes=()):
+    """M5 bar times for one server day from start_min to end_min (exclusive), minus holes [(a,b) minutes)."""
+    out = []
+    for m in range(start_min, end_min, 5):
+        if any(a <= m < b for a, b in holes):
+            continue
+        out.append(day0 + m * 60)
+    return out
+
+
+def _h4_clean(times):
+    t = np.array(sorted(times), np.int64)
+    p = np.full(len(t), 2000.0)
+    h4 = D.resample({"t": t, "o": p, "h": p, "l": p, "c": p}, 14400)
+    return {int(k): bool(v) for k, v in zip(h4["t"], h4["clean"])}
+
+
+class TestDataGapRule(unittest.TestCase):
+    """rev3 M1 fix: only UNEXPLAINED in-session gaps mark a bar as missing data."""
+    D0 = MON + 86400            # Tuesday
+    D1 = MON + 2 * 86400        # Wednesday
+
+    def test_normal_daily_break_is_clean(self):
+        t = _day_bars(self.D0, 60, 1440) + _day_bars(self.D1, 60, 1440)       # break 00:00-01:00
+        self.assertTrue(all(_h4_clean(t).values()))
+
+    def test_dst_shifted_break_is_clean(self):
+        # US/EU mismatch week: the market closes at 23:00 and reopens at 00:00 (exactly midnight)
+        t = _day_bars(self.D0, 0, 1380) + _day_bars(self.D1, 0, 1380)
+        self.assertTrue(all(_h4_clean(t).values()))
+
+    def test_weekend_and_holiday_early_close_are_clean(self):
+        fri = MON + 4 * 86400
+        t = _day_bars(fri, 60, 1065)                                          # early close 17:45
+        t += _day_bars(MON + 7 * 86400, 60, 600)                              # next Monday
+        self.assertTrue(all(_h4_clean(t).values()))
+
+    def test_thin_market_short_gaps_are_clean(self):
+        holes = [(130 + 60 * k, 150 + 60 * k) for k in range(10)]            # 20-min holes, no ticks
+        t = _day_bars(self.D0, 60, 1440, holes)
+        self.assertTrue(all(_h4_clean(t).values()))
+
+    def test_genuine_midsession_gap_is_flagged(self):
+        t = _day_bars(self.D0, 60, 1440, holes=[(600, 645)])                  # 45 min missing at 10:00
+        flags = _h4_clean(t)
+        self.assertFalse(flags[self.D0 + 8 * 3600])                           # 08:00-12:00 bar
+        self.assertEqual(sum(1 for v in flags.values() if not v), 1)
+
+    def test_gap_spanning_two_bars_flags_both(self):
+        t = _day_bars(self.D0, 60, 1440, holes=[(700, 740)])                  # 11:40-12:20
+        flags = _h4_clean(t)
+        self.assertFalse(flags[self.D0 + 8 * 3600])
+        self.assertFalse(flags[self.D0 + 12 * 3600])
+
+
+class TestSwap(unittest.TestCase):
+    def _hold(self, start, nights_bars, swap_long=-50.0, swap_short=10.0, direction=1):
+        # one trade held from 'start' (03:00) for a number of 5-min bars, then a stop-out
+        n = nights_bars
+        stop_px = 1980.0 if direction == 1 else 2020.0                       # move against the position -> SL
+        closes = [2000.0] * n + [stop_px, stop_px]
+        b = bars(start, closes)
+        cost = E.Cost(0, 0, 0, 0, 0, swap_long=swap_long, swap_short=swap_short)
+        sig = signal(len(closes), 1, direction=direction, stop=10.0)
+        return E.backtest(b, sig, cost=cost, rules=E.Rules(entry_end=23, fri_close_min=24 * 60 + 1))[0]
+
+    def test_one_weekday_night(self):
+        tr = self._hold(MON + 3 * 3600, 288)                                  # Mon 03:00 -> Tue 03:00
+        # -50 USD per lot per night = -0.5 USD/oz; risk 10/oz -> -0.05 R
+        self.assertAlmostEqual(tr["swap_R"], -0.05, places=9)
+
+    def test_wednesday_triple(self):
+        tr = self._hold(MON + 2 * 86400 + 3 * 3600, 288)                      # Wed -> Thu
+        self.assertAlmostEqual(tr["swap_R"], -0.15, places=9)
+
+    def test_full_week_is_seven_nights(self):
+        tr = self._hold(MON + 3 * 3600, 288 * 7)                              # Mon -> next Mon (weekend held)
+        self.assertAlmostEqual(tr["swap_R"], -0.05 * 7, places=9)
+
+    def test_short_side_rate(self):
+        tr = self._hold(MON + 3 * 3600, 288, direction=-1, swap_short=10.0)
+        self.assertAlmostEqual(tr["swap_R"], +0.01, places=9)
+
+
+class TestDailyBudgetGate(unittest.TestCase):
+    def test_entry_blocked_when_remaining_budget_below_planned_risk(self):
+        t0 = MON + 3 * 3600
+        closes = [2000, 2000, 1980, 1980] * 3 + [2000] * 4
+        b = bars(t0, closes)
+        cost = E.Cost(0, 0, 0, stop_slip=0.0, comm_oz=0)                     # each loss exactly 1R = 0.5%
+        sig = signal(len(closes), [1, 5, 9], stop=10.0)
+        skipped = []
+        tr = E.backtest(b, sig, cost=cost, rules=E.Rules(max_per_day=3, daily_limit_pct=1.2), skipped=skipped)
+        # after two losses (1.0%), the remaining 0.2% < 0.5% planned risk -> third entry blocked
+        self.assertEqual(len(tr), 2)
+        self.assertTrue(any(s["why"] == "daily_budget" for s in skipped))
+
+
 class TestNoLookahead(unittest.TestCase):
     def test_validated_signal_unchanged_by_future_data(self):
         rng = np.random.default_rng(3)

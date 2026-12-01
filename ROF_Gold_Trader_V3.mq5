@@ -29,6 +29,9 @@
 #define HARD_MAX_DAILY_LOSS_PCT  2.00
 #define HARD_MAX_TRADES_PER_DAY  3
 #define HARD_MAX_LOTS            1.00
+#define HARD_MAX_BACKSTOP_PCT    3.00    // emergency backstop may never exceed this daily loss
+#define HARD_MAX_CLOSE_DELAY_SEC 900     // a daily-limit forced close may never be deferred longer
+#define REOPEN_GAP_SEC           900     // >= 15 min without ticks = market break; next tick = reopen
 
 #define EMA_WARMUP_FACTOR        3       // bars required = indicator period x this
 #define NEWS_REFRESH_SECONDS     900     // economic calendar cache refresh
@@ -53,6 +56,7 @@
 #define VAL_REWARD_RISK          4.0
 #define VAL_TRAIL_ATR            3.0
 #define VAL_MAX_INCOMPLETE       3
+#define VAL_MAX_DATA_GAP_MIN     30
 #define COMMENT_TAG              "ROF3"   // V3 entries; V2 positions use another magic and are ignored
 #define VERIFY_WAIT_MS           2000    // live: max wait for a fill / close to be reflected
 #define VERIFY_POLL_MS           100
@@ -117,6 +121,10 @@ input ulong  InpMagicNumber               = 30122026; // Magic number (V3; diffe
 input double InpRiskPercent               = 0.50;     // Risk per trade, % of equity (max 0.50)
 input double InpDailyLossLimitPct         = 2.00;     // Daily loss limit, % of day-start equity (max 2.00)
 input bool   InpCloseOnDailyLimit         = true;     // Close EA positions when daily limit is breached
+input int    InpReopenSpreadPoints        = 80;       // H1: spread above this (points) is ABNORMAL for the reopen close deferral - CALIBRATE on OneRoyal
+input int    InpReopenWindowMin           = 30;       // H1: deferral only possible this many minutes after a market reopen
+input int    InpMaxCloseDelaySec          = 300;      // H1: max deferral of the daily-limit forced close (0 = never defer, max 900)
+input double InpBackstopLossPct           = 2.50;     // H1: emergency backstop - close at once at this daily loss (> limit, max 3.00)
 input int    InpMaxTradesPerDay           = 3;        // Max EA entries per server day (max 3)
 input double InpMaxLotLimit               = 1.00;     // Max lots per trade (max 1.00)
 input double InpCommissionRoundTurnPerLot = 0.0;      // Broker commission OPEN + CLOSE per 1.00 lot, account ccy (0 = none; verify! see report)
@@ -157,7 +165,8 @@ input double InpTrailATRMultiplier        = 3.00;     // Chandelier trail = ATR 
 input bool   InpUseBreakEven              = false;    // Break-even (tested: no measurable benefit, off)
 input double InpBreakEvenR                = 1.00;     // Break-even trigger in R
 input int    InpEntryWindowMin            = 15;       // Entry allowed this many minutes after the signal bar closes
-input int    InpMaxIncompleteWindowBars   = 3;        // Max incomplete bars tolerated in the channel window (signal bar must be complete)
+input int    InpMaxIncompleteWindowBars   = 3;        // Max channel-window bars with data gaps tolerated (signal bar must be clean)
+input int    InpMaxDataGapMin             = 30;       // Unexplained in-session data gap (minutes) that marks a bar as missing data
 
 input group "News filter (MT5 economic calendar - live terminal only)"
 input bool   InpUseNewsFilter             = true;     // Block new entries around high-impact events
@@ -246,7 +255,16 @@ double   g_baseEquity        = 0.0;   // day-start equity (baseline)
 double   g_cashflow          = 0.0;   // deposits/withdrawals/credit since g_baseTime
 datetime g_lastCashflowCheck = 0;
 bool     g_dailyLimitHit     = false;
-int      g_baseMethod        = 0;     // 0 live capture, 1 reconstructed exact, 2 reconstructed approximate
+//--- Daily-limit state (V3 rev3)
+datetime g_deferStart       = 0;     // forced close deferred since (0 = not deferred); persisted
+double   g_deferTriggerLoss = 0.0;
+double   g_deferTriggerSprd = 0.0;
+datetime g_lastDeferLog     = 0;
+datetime g_lastSuspendLog   = 0;
+datetime g_lastTickSeen     = 0;     // for market-reopen detection
+datetime g_reopenAt         = 0;     // first tick after a market break of >= REOPEN_GAP_SEC
+
+int      g_baseMethod        = 0;     // 0 live capture, 1 reconstructed exact, 2 reconstructed INCOMPLETE, 3 current-equity fallback (unreliable)
 
 //--- Weekend protection state
 int      g_fridayCloseMin      = -1;  // effective Friday close, minutes after server midnight
@@ -341,6 +359,7 @@ string BaseMethodName()
   {
    if(g_baseMethod == 0) return "live capture at first tick/timer of the day";
    if(g_baseMethod == 1) return "reconstructed from history (complete)";
+   if(g_baseMethod == 3) return "current-equity fallback (UNRELIABLE - new entries blocked, daily-limit latch suspended)";
    return "reconstructed from history (INCOMPLETE - new entries blocked)";
   }
 
@@ -438,6 +457,9 @@ double NormalizeStopTowardEntry(const double price, const int dir)
                      : MathFloor(price / tickSize + 1e-9) * tickSize;
    return NormalizeDouble(p, _Digits);
   }
+
+//--- Latest known server time (TimeCurrent can be stale right after a terminal start)
+datetime NowServer() { return (datetime)MathMax((long)TimeCurrent(), (long)TimeTradeServer()); }
 
 datetime DayStartOf(const datetime t)
   {
@@ -549,10 +571,41 @@ double MedianOf(double &v[])
    return (n % 2 == 1) ? s[n / 2] : 0.5 * (s[n / 2 - 1] + s[n / 2]);
   }
 
+//--- Daily-limit action (H2): never latch on an unreliable baseline
+#define DL_OK        0
+#define DL_SUSPENDED 1
+#define DL_LATCH     2
+#define DL_LATCHED   3
+int DailyLimitActionOf(const bool baselineReliable, const bool latched, const double lossPct, const double limitPct)
+  {
+   if(latched)
+      return DL_LATCHED;              // a latch set on a reliable baseline is never released intraday
+   if(lossPct < limitPct)
+      return DL_OK;
+   return baselineReliable ? DL_LATCH : DL_SUSPENDED;
+  }
+
+//--- Forced-close decision once the limit is latched (H1). Called only when the limit is
+//--- latched, closing is enabled and EA positions exist. Returns FC_CLOSE or FC_DEFER.
+#define FC_CLOSE 1
+#define FC_DEFER 2
+int ForcedCloseDecisionOf(const bool spreadAbnormal, const bool inReopenWindow, const datetime deferStart,
+                          const datetime now, const int maxDelaySec, const double lossPct,
+                          const double backstopPct, string &reason)
+  {
+   if(lossPct >= backstopPct)              { reason = StringFormat("emergency backstop (loss >= %.2f%%)", backstopPct); return FC_CLOSE; }
+   if(!spreadAbnormal)                     { reason = (deferStart > 0 ? "spread back within the acceptable range" : "daily loss limit"); return FC_CLOSE; }
+   if(maxDelaySec <= 0)                    { reason = "abnormal spread but deferral disabled (InpMaxCloseDelaySec = 0)"; return FC_CLOSE; }
+   if(deferStart == 0 && !inReopenWindow)  { reason = "abnormal spread outside the market-reopen window (no deferral)"; return FC_CLOSE; }
+   if(deferStart > 0 && now - deferStart >= maxDelaySec) { reason = StringFormat("maximum deferral of %d s reached with spread still abnormal", maxDelaySec); return FC_CLOSE; }
+   reason = "abnormal reopen spread";
+   return FC_DEFER;
+  }
+
 //--- True only for the configuration that has research evidence
 bool IsValidatedConfig(const ENUM_TIMEFRAMES tf, const int fast, const int slow, const int donchian, const int atrPeriod,
                        const double stopAtr, const double rr, const double trailAtr, const bool breakEven,
-                       const int maxIncomplete, string &diff)
+                       const int maxIncomplete, const int maxGapMin, string &diff)
   {
    diff = "";
    if(tf != VAL_SIGNAL_TF)                       diff += StringFormat("signal TF %s (validated %s); ", EnumToString(tf), EnumToString(VAL_SIGNAL_TF));
@@ -564,6 +617,7 @@ bool IsValidatedConfig(const ENUM_TIMEFRAMES tf, const int fast, const int slow,
    if(MathAbs(trailAtr - VAL_TRAIL_ATR) > 1e-9)  diff += StringFormat("trail %.2f ATR (validated %.2f); ", trailAtr, VAL_TRAIL_ATR);
    if(breakEven)                                 diff += "break-even ON (validated OFF); ";
    if(maxIncomplete != VAL_MAX_INCOMPLETE)       diff += StringFormat("incomplete-window tolerance %d (validated %d); ", maxIncomplete, VAL_MAX_INCOMPLETE);
+   if(maxGapMin != VAL_MAX_DATA_GAP_MIN)         diff += StringFormat("data-gap threshold %d min (validated %d); ", maxGapMin, VAL_MAX_DATA_GAP_MIN);
    return (diff == "");
   }
 
@@ -842,10 +896,14 @@ void ServiceHousekeeping()
 
    CancelEAEntryOrders("stale order that could add exposure", STALE_ENTRY_ORDER_SEC);
 
-   if(!g_riskCleanupDone && PositionListReliable())
+   //--- rev3: periodic (hourly) instead of once per session, so records of positions
+   //--- whose close was missed by the event handler cannot accumulate
+   static datetime lastCleanup = 0;
+   if(PositionListReliable() && (!g_riskCleanupDone || now - lastCleanup >= 3600))
      {
       CleanupRiskRecords();
       g_riskCleanupDone = true;
+      lastCleanup = now;
      }
   }
 
@@ -1070,7 +1128,7 @@ void CleanupRiskRecords()
 //--- Account balance at time t, rebuilt from deals since t (credit excluded)
 double BalanceAtTime(const datetime t)
   {
-   if(t <= 0 || !HistorySelect(t, TimeCurrent() + 60))
+   if(t <= 0 || !HistorySelect(t, NowServer() + 60))
       return 0.0;
    double change = 0.0;
    int n = HistoryDealsTotal();
@@ -1148,10 +1206,13 @@ bool GetRiskRecord(const ulong posId, double &budget, double &expected, double &
      }
 
    //--- Not recoverable: conservative estimate
-   double base   = MathMin(AccountInfoDouble(ACCOUNT_BALANCE), AccountInfoDouble(ACCOUNT_EQUITY));
+   //--- rev3 (L1): the original budget was 0.5% of equity AT ENTRY. Balance at entry is the best
+   //--- available estimate. Current equity is not used when balance at entry is known: it already
+   //--- contains this position's floating loss, which shrank the estimate below the real plan and
+   //--- could trigger an unnecessary emergency close of a healthy position.
    double balEnt = BalanceAtTime(openTime);
-   if(balEnt > 0.0)
-      base = MathMin(base, balEnt);
+   double base   = (balEnt > 0.0) ? balEnt
+                                  : MathMin(AccountInfoDouble(ACCOUNT_BALANCE), AccountInfoDouble(ACCOUNT_EQUITY));
    budget   = base * InpRiskPercent / 100.0;
    expected = budget;
    source   = "CONSERVATIVE ESTIMATE (original budget not recoverable)";
@@ -1434,7 +1495,7 @@ datetime LastEAEntryTime()
 //--- placed today but not yet filled also count. Fails closed if history is unavailable.
 int CountTodayEntries()
   {
-   if(!HistorySelect(g_dayStart, TimeCurrent() + 60))
+   if(!HistorySelect(g_dayStart, NowServer() + 60))
      {
       Log(ROF_LOG_TRADES, "ENTRY COUNT: deal history unavailable - treating today's limit as reached");
       return InpMaxTradesPerDay;
@@ -1488,7 +1549,12 @@ int CountTodayEntries()
 //+------------------------------------------------------------------+
 string GVName(const string key)
   {
+#ifdef ROF_TEST_BUILD
+   //--- rev3 (L11): the test EA can never read or overwrite the live EA's saved state
+   return StringFormat("ROFTEST.%I64d.%I64u.%s.%s",
+#else
    return StringFormat("ROF2.%I64d.%I64u.%s.%s",
+#endif
                        AccountInfoInteger(ACCOUNT_LOGIN), InpMagicNumber, _Symbol, key);
   }
 
@@ -1628,7 +1694,7 @@ double ReconstructDayStartEquity(const datetime dayStart, bool &complete, string
    ulong ids[];
    int   nIds = 0;
 
-   if(HistorySelect(dayStart, TimeCurrent() + 60))
+   if(HistorySelect(dayStart, NowServer() + 60))
      {
       int n = HistoryDealsTotal();
       for(int i = 0; i < n; i++)
@@ -1707,7 +1773,7 @@ void UpdateCashflow(const bool force, const datetime now)
    //--- midnight on, so deals AT the baseline time are cash flows. A CAPTURED equity
    //--- baseline (live capture or fallback) already contains deals up to that moment,
    //--- so only LATER deals are cash flows (prevents double-counting a same-second deposit).
-   bool inclusive = (g_baseMethod == 1);
+   bool inclusive = (g_baseMethod == 1 || g_baseMethod == 2);   // reconstructed to midnight (complete or not)
    double c = 0.0;
    int n = HistoryDealsTotal();
    for(int i = 0; i < n; i++)
@@ -1768,6 +1834,11 @@ void RefreshDailyState(const bool onInit, const datetime now)
    g_dayStart = today;
    g_cashflow = 0.0;
    g_baseNote = "";
+   if(!onInit && g_deferStart != 0)
+     {
+      g_deferStart = 0;   // a new server day starts with no deferral
+      SaveDeferState();
+     }
 
    if(startup && LoadDailyState(today))
      {
@@ -1776,8 +1847,18 @@ void RefreshDailyState(const bool onInit, const datetime now)
       Log(ROF_LOG_TRADES, StringFormat("DAY BASELINE %s reloaded after restart: %.2f (method: %s, baseline time %s) | limit hit=%s",
                                        TimeToString(today, TIME_DATE), g_baseEquity, BaseMethodName(),
                                        TimeToString(g_baseTime, TIME_DATE | TIME_SECONDS), YN(g_dailyLimitHit)));
-      if(g_baseMethod == 2)
-         g_baseNote = "saved baseline was incomplete";
+      if(!BaselineReliable())
+        {
+         g_baseNote = "saved baseline was unreliable";
+         if(g_dailyLimitHit)
+           {
+            //--- V3 rev3 (H2): a latch saved on an unreliable baseline is not trusted.
+            //--- It is re-evaluated as soon as a reliable baseline exists.
+            g_dailyLimitHit = false;
+            Log(ROF_LOG_TRADES, "DAILY LIMIT LATCH saved on an UNRELIABLE baseline discarded - it will be re-evaluated against a reliable baseline (entries stay blocked until then)");
+            SaveDailyState();
+           }
+        }
       return;
      }
 
@@ -1794,14 +1875,14 @@ void RefreshDailyState(const bool onInit, const datetime now)
         {
          g_baseEquity = equity;
          g_baseTime   = now;   // V3 fix: equity NOW already contains today's deposits - only later cash flows may be added
-         g_baseMethod = 2;
+         g_baseMethod = 3;     // captured fallback: unreliable, exclusive cash-flow rule
          note += "reconstruction gave a non-positive value; current equity used for protection only; ";
         }
       g_baseNote = note;
       Log(ROF_LOG_TRADES, StringFormat("DAY BASELINE %s reconstructed: %.2f (current equity %.2f) | %s%s",
                                        TimeToString(today, TIME_DATE), g_baseEquity, equity, BaseMethodName(),
                                        (note == "" ? "" : " | " + note)));
-      if(g_baseMethod == 2)
+      if(!BaselineReliable())
          Log(ROF_LOG_TRADES, StringFormat("FAIL-CLOSED: no new entries until the baseline is reliable (reconstruction retried every %d s; a live baseline is captured at the next server day)",
                                           BASELINE_RETRY_SECONDS));
      }
@@ -1824,7 +1905,7 @@ void RefreshDailyState(const bool onInit, const datetime now)
 //--- Retry an incomplete reconstruction (e.g. price history still downloading)
 void RetryBaselineIfNeeded(const datetime now)
   {
-   if(g_baseMethod != 2 || g_dayStart == 0 || now <= 0)
+   if(BaselineReliable() || g_dayStart == 0 || now <= 0)
       return;
    if(g_lastBaselineRetry != 0 && now - g_lastBaselineRetry < BASELINE_RETRY_SECONDS)
       return;
@@ -1843,7 +1924,10 @@ void RetryBaselineIfNeeded(const datetime now)
       g_cashflow   = 0.0;
       UpdateCashflow(true, now);
       SaveDailyState();
-      Log(ROF_LOG_TRADES, StringFormat("DAY BASELINE now reliable: %.2f (reconstruction complete) - new entries allowed again", base));
+      Log(ROF_LOG_TRADES, StringFormat("DAY BASELINE now reliable: %.2f (reconstruction complete) | recalculated daily loss = %.2f%% (limit %.2f%%) | cash flow %.2f",
+                                       base, DailyLossPct(), InpDailyLossLimitPct, g_cashflow));
+      //--- V3 rev3 (H2): enforce immediately if the limit is genuinely breached
+      CheckDailyLossProtection();
      }
    else
      {
@@ -1854,32 +1938,160 @@ void RetryBaselineIfNeeded(const datetime now)
      }
   }
 
+bool BaselineReliable() { return (g_baseMethod == 0 || g_baseMethod == 1); }
+
+double CurrentSpreadPoints()
+  {
+   MqlTick tk;
+   double pt = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+   if(!SymbolInfoTick(_Symbol, tk) || tk.ask <= 0.0 || tk.bid <= 0.0 || pt <= 0.0)
+      return -1.0;
+   return (tk.ask - tk.bid) / pt;
+  }
+
+//--- called on every tick: remembers when the market reopened after a break
+void TrackMarketReopen(const datetime tickTime)
+  {
+   if(g_lastTickSeen != 0 && tickTime - g_lastTickSeen >= REOPEN_GAP_SEC)
+     {
+      g_reopenAt = tickTime;
+      Log(ROF_LOG_SIGNALS, StringFormat("MARKET REOPEN detected at %s after %I64d min without ticks | spread %.0f pts",
+                                        TimeToString(tickTime, TIME_DATE | TIME_SECONDS), (long)(tickTime - g_lastTickSeen) / 60,
+                                        CurrentSpreadPoints()));
+     }
+   g_lastTickSeen = tickTime;
+  }
+
+void SaveDeferState()
+  {
+   if(g_deferStart > 0) GlobalVariableSet(GVName("DEFER"), (double)g_deferStart);
+   else                 GlobalVariableDel(GVName("DEFER"));
+   GlobalVariablesFlush();
+  }
+
+void LoadDeferState()
+  {
+   g_deferStart = 0;
+   if(!GlobalVariableCheck(GVName("DEFER")))
+      return;
+   datetime t = (datetime)(long)GlobalVariableGet(GVName("DEFER"));
+   //--- only valid for the current server day and only while the limit is latched
+   if(t > 0 && DayStartOf(t) == g_dayStart && g_dailyLimitHit)
+     {
+      g_deferStart = t;
+      Log(ROF_LOG_TRADES, StringFormat("DAILY LIMIT CLOSE DEFERRAL restored after restart (deferred since %s) - the maximum delay still counts from then",
+                                       TimeToString(t, TIME_DATE | TIME_SECONDS)));
+     }
+   else
+      GlobalVariableDel(GVName("DEFER"));
+  }
+
+//+------------------------------------------------------------------+
+//| DAILY LOSS PROTECTION                                            |
+//| H2 (rev3): while the day baseline is UNRELIABLE (method 2 or 3)   |
+//|   the limit is neither latched nor enforced by closing - new      |
+//|   entries are blocked by EntryGuards and open positions keep      |
+//|   their stop loss. When a reliable baseline arrives the loss is   |
+//|   recalculated and enforced at once (RetryBaselineIfNeeded).      |
+//| H1 (rev3): once latched (never delayed), the FORCED CLOSE may be  |
+//|   deferred only if the spread is abnormal within the reopen       |
+//|   window after a market break, for at most InpMaxCloseDelaySec,   |
+//|   and never beyond the emergency backstop loss. Actual account    |
+//|   equity is always used; nothing is normalised.                  |
+//+------------------------------------------------------------------+
 void CheckDailyLossProtection()
   {
    if(g_baseEquity <= 0.0)
       return;
 
-   double lossPct = DailyLossPct();
+   datetime now     = (datetime)MathMax((long)TimeCurrent(), (long)TimeTradeServer());
+   double   lossPct = DailyLossPct();
 
    //--- Cash flows are cached for 60 s. A withdrawal or credit removal lowers equity
    //--- at once, so refresh them before deciding that the limit has been hit.
    if(!g_dailyLimitHit && lossPct >= InpDailyLossLimitPct)
      {
-      UpdateCashflow(true, (datetime)MathMax((long)TimeCurrent(), (long)TimeTradeServer()));
+      UpdateCashflow(true, now);
       lossPct = DailyLossPct();
      }
 
-   if(!g_dailyLimitHit && lossPct >= InpDailyLossLimitPct)
+   int act = DailyLimitActionOf(BaselineReliable(), g_dailyLimitHit, lossPct, InpDailyLossLimitPct);
+   if(act == DL_SUSPENDED)
+     {
+      if(g_lastSuspendLog == 0 || now - g_lastSuspendLog >= 300)
+        {
+         Log(ROF_LOG_TRADES, StringFormat("DAILY LIMIT CHECK SUSPENDED: loss vs UNRELIABLE baseline = %.2f%% (limit %.2f%%) - not latched; new entries are blocked until the baseline is reliable; open positions keep their stop loss | %s",
+                                          lossPct, InpDailyLossLimitPct, g_baseNote));
+         g_lastSuspendLog = now;
+        }
+      return;
+     }
+   if(act == DL_LATCH)
      {
       g_dailyLimitHit = true;   // latched until the next server day, persisted across restarts
       SaveDailyState();
-      Log(ROF_LOG_TRADES, StringFormat("DAILY LOSS LIMIT HIT | loss=%.2f%% (limit %.2f%%) | baseline=%.2f cash flow=%.2f equity=%.2f | no new entries until next server day",
-                                       lossPct, InpDailyLossLimitPct, g_baseEquity, g_cashflow,
-                                       AccountInfoDouble(ACCOUNT_EQUITY)));
+      Log(ROF_LOG_TRADES, StringFormat("DAILY LOSS LIMIT HIT | loss=%.2f%% (limit %.2f%%) | baseline=%.2f (%s) cash flow=%.2f equity=%.2f | spread %.0f pts | no new entries until next server day",
+                                       lossPct, InpDailyLossLimitPct, g_baseEquity, BaseMethodName(), g_cashflow,
+                                       AccountInfoDouble(ACCOUNT_EQUITY), CurrentSpreadPoints()));
+      ReportDecision("DAILY_LIMIT", 0, g_regime, "limit latched", StringFormat("loss %.3f%% limit %.2f%% spread %.0f pts", lossPct, InpDailyLossLimitPct, CurrentSpreadPoints()));
      }
 
-   if(g_dailyLimitHit && InpCloseOnDailyLimit && EAPositionCount() > 0)
-      CloseEAPositions("daily loss limit breached");
+   int eaPos = EAPositionCount();
+   if(!g_dailyLimitHit || eaPos == 0)
+     {
+      if(g_deferStart != 0 && eaPos == 0)
+        {
+         Log(ROF_LOG_TRADES, StringFormat("DAILY LIMIT CLOSE COMPLETE: no EA position remains (deferred %I64d s; trigger loss %.2f%%, trigger spread %.0f pts; loss now %.2f%%)",
+                                          (long)(now - g_deferStart), g_deferTriggerLoss, g_deferTriggerSprd, lossPct));
+         g_deferStart = 0;
+         SaveDeferState();
+        }
+      return;
+     }
+   if(!InpCloseOnDailyLimit)
+      return;
+
+   double spread     = CurrentSpreadPoints();
+   bool   abnormal   = (spread < 0.0 || spread > InpReopenSpreadPoints);
+   bool   inReopen   = (g_reopenAt > 0 && now - g_reopenAt <= InpReopenWindowMin * 60);
+   string why        = "";
+   int    fc         = ForcedCloseDecisionOf(abnormal, inReopen, g_deferStart, now, InpMaxCloseDelaySec,
+                                             lossPct, InpBackstopLossPct, why);
+   if(fc == FC_DEFER)
+     {
+      if(g_deferStart == 0)
+        {
+         g_deferStart       = now;
+         g_deferTriggerLoss = lossPct;
+         g_deferTriggerSprd = spread;
+         SaveDeferState();
+         Log(ROF_LOG_TRADES, StringFormat("DAILY LIMIT CLOSE DEFERRED: loss %.2f%% (limit %.2f%%) | spread %.0f pts > abnormal threshold %d within %d min of the market reopen | close when spread <= %d pts, after at most %d s, or at once if loss >= backstop %.2f%% | entries stay blocked",
+                                          lossPct, InpDailyLossLimitPct, spread, InpReopenSpreadPoints, InpReopenWindowMin,
+                                          InpReopenSpreadPoints, InpMaxCloseDelaySec, InpBackstopLossPct));
+         ReportDecision("DAILY_LIMIT", 0, g_regime, "forced close deferred (abnormal reopen spread)",
+                        StringFormat("loss %.3f%% spread %.0f pts max delay %d s backstop %.2f%%", lossPct, spread, InpMaxCloseDelaySec, InpBackstopLossPct));
+        }
+      else if(now - g_lastDeferLog >= 30)
+        {
+         Log(ROF_LOG_TRADES, StringFormat("DAILY LIMIT CLOSE still deferred %I64d/%d s | spread %.0f pts | loss %.2f%% (backstop %.2f%%)",
+                                          (long)(now - g_deferStart), InpMaxCloseDelaySec, spread, lossPct, InpBackstopLossPct));
+         g_lastDeferLog = now;
+        }
+      return;
+     }
+
+   //--- FC_CLOSE
+   static datetime lastCloseLog = 0;
+   if(now - lastCloseLog >= 30)
+     {
+      Log(ROF_LOG_TRADES, StringFormat("DAILY LIMIT FORCED CLOSE: %s | loss %.2f%% (limit %.2f%%) | spread %.0f pts | deferred %I64d s%s",
+                                       why, lossPct, InpDailyLossLimitPct, spread, (long)(g_deferStart > 0 ? now - g_deferStart : 0),
+                                       (g_deferStart > 0 ? StringFormat(" (trigger loss %.2f%%, trigger spread %.0f pts)", g_deferTriggerLoss, g_deferTriggerSprd) : "")));
+      ReportDecision("DAILY_LIMIT", 0, g_regime, "forced close", StringFormat("%s; loss %.3f%% spread %.0f pts deferred %I64d s",
+                     why, lossPct, spread, (long)(g_deferStart > 0 ? now - g_deferStart : 0)));
+      lastCloseLog = now;
+     }
+   CloseEAPositions("daily loss limit breached: " + why);
   }
 
 //+------------------------------------------------------------------+
@@ -2007,8 +2219,10 @@ bool HistoryReady(string &why)
 
    if(sig < needSig) { why = StringFormat("%s bars %d < %d needed for EMA%d warm-up", EnumToString(InpSignalTF), sig, needSig, InpSlowEMA); return false; }
    if(h1 < 300)      { why = StringFormat("H1 bars %d < 300 needed (regime label)", h1); return false; }
-   int needM5 = (COMPLETE_LOOKBACK_WEEKS + 3) * 5 * 288;   // completeness check looks 8 weeks back from the window
-   if(m5 < needM5)   { why = StringFormat("M5 bars %d < %d needed (bar-completeness check)", m5, needM5); return false; }
+   if(m5 < 50)       { why = StringFormat("M5 bars %d < 50 needed", m5); return false; }
+   int m1 = Bars(_Symbol, PERIOD_M1);
+   int needM1 = (InpDonchianBars + 2) * PeriodSeconds(InpSignalTF) / 60 + 600;   // data-integrity check uses M1
+   if(m1 < needM1)   { why = StringFormat("M1 bars %d < %d needed (data-integrity check)", m1, needM1); return false; }
 
    if(BarsCalculated(hSigFast) <= 0 || BarsCalculated(hSigSlow) <= 0 || BarsCalculated(hSigATR) <= 0 ||
       BarsCalculated(hH1ADX) <= 0 || BarsCalculated(hH1ATR) <= 0)
@@ -2154,26 +2368,137 @@ int CheckSignal(double &atr, datetime &setupTime, string &detail)
    return dir;
   }
 
-//--- M5 bars inside one signal-TF bar, and the usual count for the same weekday/time
-//--- slot (median of the previous COMPLETE_LOOKBACK_WEEKS weeks). usual = 0 means it
-//--- cannot be verified (not enough M5 history) -> treated as NOT complete (fail-closed).
-bool SignalBarCompleteAt(const datetime barTime, const int sec, int &count, double &usual)
+//+------------------------------------------------------------------+
+//| SIGNAL DATA INTEGRITY (V3 rev3 - fix M1)                         |
+//| rev2 compared the M5 bar COUNT with an 8-week median. That        |
+//| rejected legitimate bars in US/EU DST-mismatch weeks (the daily   |
+//| break moves by one hour) and in thin markets (MT5 builds no bar   |
+//| for a minute without ticks). rev3 instead looks for GAPS in the   |
+//| 1-minute history and classifies each one:                        |
+//|  * EXPLAINED (normal market closure): the gap crosses a server-  |
+//|    day boundary (daily break, weekend, holiday early close / late|
+//|    open, DST-shifted break) or lies inside a non-session interval|
+//|    of the broker's own schedule (SymbolInfoSessionTrade);        |
+//|  * UNEXPLAINED (genuine missing data): any other gap of at least |
+//|    InpMaxDataGapMin minutes inside one trading day.              |
+//| In addition the signal-TF bar's OHLC must equal the aggregate of |
+//| its M1 bars (detects partly synchronised / corrupted history),   |
+//| and every OHLC must be valid. Missing M1 history = reject.       |
+//+------------------------------------------------------------------+
+//--- Longest UNEXPLAINED gap (seconds) overlapping [barStart, barEnd). Pure function.
+//--- times[]: ascending open times of bars of length barSec (sentinels allowed).
+int LongestUnexplainedGapSec(const datetime &times[], const int n, const int barSec,
+                             const datetime barStart, const datetime barEnd,
+                             const datetime &offFrom[], const datetime &offTo[], const int nOff)
   {
-   count = Bars(_Symbol, PERIOD_M5, barTime, barTime + sec - 1);
-   double hist[];
-   ArrayResize(hist, COMPLETE_LOOKBACK_WEEKS);
-   for(int k = 1; k <= COMPLETE_LOOKBACK_WEEKS; k++)
+   int longest = 0;
+   for(int i = 1; i < n; i++)
      {
-      datetime w = barTime - (datetime)(k * 7 * 86400);
-      hist[k - 1] = (double)Bars(_Symbol, PERIOD_M5, w, w + sec - 1);
+      datetime gs = times[i - 1] + barSec;
+      datetime ge = times[i];
+      if(ge <= gs || ge <= barStart || gs >= barEnd)
+         continue;                                   // no gap, or no overlap with the bar
+      if(DayStartOf(times[i - 1]) != DayStartOf(times[i]))
+         continue;                                   // bars on different server days: market closure
+      bool off = false;
+      for(int k = 0; k < nOff && !off; k++)
+         if(gs >= offFrom[k] && ge <= offTo[k])
+            off = true;                              // inside the broker's non-session time
+      if(off)
+         continue;
+      longest = MathMax(longest, (int)(ge - gs));
      }
-   usual = MedianOf(hist);
-   return BarCompleteOf(count, usual);
+   return longest;
   }
 
-//--- Signal bar must have valid OHLC and be complete; the channel window may contain at
-//--- most InpMaxIncompleteWindowBars incomplete bars (legitimate short holiday sessions)
-//--- and no invalid OHLC. Result cached per signal bar.
+//--- Broker non-session intervals (from the weekly session schedule) for the days in [from, to]
+int BrokerOffSessions(const datetime from, const datetime to, datetime &offFrom[], datetime &offTo[])
+  {
+   ArrayResize(offFrom, 0);
+   ArrayResize(offTo, 0);
+   int n = 0;
+   for(datetime d = DayStartOf(from); d <= to; d += 86400)
+     {
+      MqlDateTime st;
+      TimeToStruct(d, st);
+      datetime cursor = d;
+      datetime sFrom, sTo;
+      for(uint i = 0; i < 10; i++)
+        {
+         if(!SymbolInfoSessionTrade(_Symbol, (ENUM_DAY_OF_WEEK)st.day_of_week, i, sFrom, sTo))
+            break;
+         datetime a = d + (datetime)((long)sFrom % 86400);
+         datetime b = d + (datetime)MathMin((long)sTo, 86400);
+         if(a > cursor)
+           {
+            ArrayResize(offFrom, n + 1); ArrayResize(offTo, n + 1);
+            offFrom[n] = cursor; offTo[n] = a; n++;
+           }
+         cursor = MathMax(cursor, b);
+        }
+      if(cursor < d + 86400)
+        {
+         ArrayResize(offFrom, n + 1); ArrayResize(offTo, n + 1);
+         offFrom[n] = cursor; offTo[n] = d + 86400; n++;
+        }
+     }
+   return n;
+  }
+
+//--- Check one signal-TF bar. Returns "" if clean, otherwise the problem.
+string BarDataProblem(const int shift)
+  {
+   int      sec = PeriodSeconds(InpSignalTF);
+   datetime bt  = iTime(_Symbol, InpSignalTF, shift);
+   double o = iOpen(_Symbol, InpSignalTF, shift), h = iHigh(_Symbol, InpSignalTF, shift);
+   double l = iLow(_Symbol, InpSignalTF, shift),  c = iClose(_Symbol, InpSignalTF, shift);
+   string tag = TimeToString(bt, TIME_DATE | TIME_MINUTES);
+   if(bt == 0 || !ValidOHLC(o, h, l, c))
+      return StringFormat("invalid OHLC on bar %s (O=%s H=%s L=%s C=%s)", tag, Px(o), Px(h), Px(l), Px(c));
+
+   datetime wFrom = bt - 2 * 3600;
+   datetime wTo   = (datetime)MathMin((long)(bt + sec + 2 * 3600), (long)TimeCurrent());
+   MqlRates r[];
+   int n = CopyRates(_Symbol, PERIOD_M1, wFrom, wTo, r);
+   if(n <= 0)
+      return StringFormat("bar %s: no M1 history to verify it (error %d)", tag, GetLastError());
+
+   //--- times with sentinels at both window edges (detect leading / trailing gaps)
+   datetime tt[];
+   ArrayResize(tt, n + 2);
+   tt[0] = wFrom - 60;
+   for(int i = 0; i < n; i++)
+      tt[i + 1] = r[i].time;
+   tt[n + 1] = wTo;
+   datetime offF[], offT[];
+   int nOff = BrokerOffSessions(wFrom, wTo, offF, offT);
+   int gap = LongestUnexplainedGapSec(tt, n + 2, 60, bt, bt + sec, offF, offT, nOff);
+   if(gap >= InpMaxDataGapMin * 60)
+      return StringFormat("bar %s: unexplained data gap of %d min inside a trading session", tag, gap / 60);
+
+   //--- OHLC of the signal-TF bar must equal the aggregate of its M1 bars
+   double ao = 0, ah = 0, al = 0, ac = 0;
+   bool   any = false;
+   for(int i = 0; i < n; i++)
+     {
+      if(r[i].time < bt || r[i].time >= bt + sec)
+         continue;
+      if(!any) { ao = r[i].open; ah = r[i].high; al = r[i].low; any = true; }
+      ah = MathMax(ah, r[i].high);
+      al = MathMin(al, r[i].low);
+      ac = r[i].close;
+     }
+   double tol = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE) * 0.5 + 1e-9;
+   if(!any)
+      return StringFormat("bar %s: no M1 bars inside it", tag);
+   if(MathAbs(ao - o) > tol || MathAbs(ah - h) > tol || MathAbs(al - l) > tol || MathAbs(ac - c) > tol)
+      return StringFormat("bar %s: OHLC %s/%s/%s/%s does not match its M1 bars %s/%s/%s/%s (history not synchronised or corrupted)",
+                          tag, Px(o), Px(h), Px(l), Px(c), Px(ao), Px(ah), Px(al), Px(ac));
+   return "";
+  }
+
+//--- Signal bar must be clean; at most InpMaxIncompleteWindowBars channel bars may have a
+//--- data problem. Result cached per signal bar.
 bool SignalDataIntegrity(const datetime t1, string &why)
   {
    static datetime cacheT = 0;
@@ -2184,40 +2509,30 @@ bool SignalDataIntegrity(const datetime t1, string &why)
       why = cacheWhy;
       return cacheOk;
      }
-   int  sec = PeriodSeconds(InpSignalTF);
-   bool ok  = true;
-   why = "";
-   int incomplete = 0;
-   for(int shift = 1; shift <= InpDonchianBars + 1 && ok; shift++)
+   why = BarDataProblem(1);
+   bool ok = (why == "");
+   if(ok)
      {
-      datetime bt = iTime(_Symbol, InpSignalTF, shift);
-      double o = iOpen(_Symbol, InpSignalTF, shift), h = iHigh(_Symbol, InpSignalTF, shift);
-      double l = iLow(_Symbol, InpSignalTF, shift), c = iClose(_Symbol, InpSignalTF, shift);
-      if(bt == 0 || !ValidOHLC(o, h, l, c))
+      int bad = 0;
+      string first = "";
+      for(int shift = 2; shift <= InpDonchianBars + 1; shift++)
+        {
+         string p = BarDataProblem(shift);
+         if(p == "")
+            continue;
+         if(StringFind(p, "invalid OHLC") >= 0)      // corrupted data is never tolerated
+           { ok = false; why = "channel " + p; break; }
+         bad++;
+         if(first == "") first = p;
+        }
+      if(ok && bad > InpMaxIncompleteWindowBars)
         {
          ok = false;
-         why = StringFormat("invalid OHLC on %s bar %s (O=%s H=%s L=%s C=%s)", EnumToString(InpSignalTF),
-                            TimeToString(bt, TIME_DATE | TIME_MINUTES), Px(o), Px(h), Px(l), Px(c));
-         break;
-        }
-      int cnt; double usual;
-      if(!SignalBarCompleteAt(bt, sec, cnt, usual))
-        {
-         if(shift == 1)
-           {
-            ok = false;
-            why = (usual <= 0.0) ? StringFormat("signal bar %s completeness cannot be verified (insufficient M5 history)", TimeToString(bt, TIME_DATE | TIME_MINUTES))
-                                 : StringFormat("signal bar %s incomplete: %d M5 bars vs usual %.0f", TimeToString(bt, TIME_DATE | TIME_MINUTES), cnt, usual);
-           }
-         else
-            incomplete++;
+         why = StringFormat("%d channel bars with data problems (max %d), e.g. %s", bad, InpMaxIncompleteWindowBars, first);
         }
      }
-   if(ok && incomplete > InpMaxIncompleteWindowBars)
-     {
-      ok = false;
-      why = StringFormat("%d incomplete bars in the %d-bar channel window (max %d)", incomplete, InpDonchianBars, InpMaxIncompleteWindowBars);
-     }
+   else
+      why = "signal " + why;
    cacheT = t1;
    cacheOk = ok;
    cacheWhy = why;
@@ -2529,7 +2844,7 @@ int EntryGuards(const double atr, const datetime setupTime, string &detail)
       return REJ_TIMER;
      }
 
-   if(g_baseMethod == 2 || g_baseEquity <= 0.0)
+   if(!BaselineReliable() || g_baseEquity <= 0.0)
      {
       detail = "daily equity baseline is not reliable (" + g_baseNote + ") - fail-closed until a reliable baseline exists";
       return REJ_BASELINE;
@@ -2560,6 +2875,14 @@ int EntryGuards(const double atr, const datetime setupTime, string &detail)
      {
       detail = StringFormat("daily loss %.2f%% (limit %.2f%%, latched=%s)",
                             lossPct, InpDailyLossLimitPct, YN(g_dailyLimitHit));
+      return REJ_DAILY_LOSS;
+     }
+   //--- rev3 (L12): the remaining daily budget must cover this trade's planned risk;
+   //--- otherwise the 2% forced close would act as a much tighter, unplanned stop.
+   if(lossPct + InpRiskPercent > InpDailyLossLimitPct + 1e-9)
+     {
+      detail = StringFormat("remaining daily budget %.2f%% < planned risk %.2f%% (daily loss %.2f%%, limit %.2f%%)",
+                            InpDailyLossLimitPct - lossPct, InpRiskPercent, lossPct, InpDailyLossLimitPct);
       return REJ_DAILY_LOSS;
      }
 
@@ -2890,7 +3213,7 @@ bool ProtectPosition(const ulong posId, const double budget, const double reques
                                     adverse / point, Px(sl), Px(tp), lossAtSL, budget));
 
    string why;
-   double nSL = NormalizePrice(dir == 1 ? fill - stopDist : fill + stopDist);
+   double nSL = NormalizeStopTowardEntry(dir == 1 ? fill - stopDist : fill + stopDist, dir);   // rev3 (L2): never looser than planned
    double nTP = NormalizePrice(dir == 1 ? fill + stopDist * InpRewardRisk : fill - stopDist * InpRewardRisk);
 
    if(sl <= 0.0)
@@ -3105,7 +3428,11 @@ bool OpenTrade(const int dir, const double atr, const datetime setupTime, const 
         }
 
       //--- Risk figures are stored in the comment so statistics survive restarts
-      string comment = StringFormat("%s %s B%.2f E%.2f G%d", COMMENT_TAG, DirName(dir), riskCash, expectedLoss, regime);
+      //--- rev3 (L10): MT5 comments hold at most 31 characters. Compact form "ROF3 B B50.00 E49.80 G1";
+      //--- whole currency units are used if the 2-decimal form would not fit.
+      string comment = StringFormat("%s %s B%.2f E%.2f G%d", COMMENT_TAG, (dir == 1 ? "B" : "S"), riskCash, expectedLoss, regime);
+      if(StringLen(comment) > 31)
+         comment = StringFormat("%s %s B%.0f E%.0f G%d", COMMENT_TAG, (dir == 1 ? "B" : "S"), riskCash, expectedLoss, regime);
       ResetLastError();
 
       bool  ok = (dir == 1) ? trade.Buy (vol, _Symbol, entry, sl, tp, comment)
@@ -3323,7 +3650,9 @@ bool BuildPositionRecord(const ulong posId, PositionRecord &r)
       r.avgFill = pxVol / r.volIn;
 
    bool stillOpen = SelectPositionById(posId);
-   r.closed = !stillOpen && (r.reversed || r.volOut >= r.volIn - 1e-8);
+   //--- rev3 (M4): closed if the DEAL HISTORY shows all volume out. The terminal position list can
+   //--- still contain the position when DEAL_ADD arrives, so it is not required here.
+   r.closed = (r.volIn > 0.0 && r.volOut >= r.volIn - 1e-8) || (r.reversed && !stillOpen);
 
    bool orderSelected = (entryOrder > 0 && HistoryOrderSelect(entryOrder));
    r.regime = ParseRegimeComment(entryComment);
@@ -3367,7 +3696,7 @@ bool BuildPositionRecord(const ulong posId, PositionRecord &r)
 
 void PrintTradeStatistics()
   {
-   if(!HistorySelect(InpStatsFromDate, TimeCurrent() + 60))
+   if(!HistorySelect(InpStatsFromDate, NowServer() + 60))
      {
       Print("[ROF] Trade statistics unavailable: history could not be selected");
       return;
@@ -3553,6 +3882,14 @@ void ReportDayEnd(const datetime day, const double base, const double cashflow, 
                   const bool limitHit, const int method)
   {
    double adj = base + cashflow;
+   MqlDateTime dts;
+   TimeToStruct(day, dts);
+   if((dts.day_of_week == 0 || dts.day_of_week == 6) && MathAbs(endEq - adj) < 0.005 && !limitHit)
+     {
+      g_dayMinEquity = 0.0;   // rev3: no row for a weekend day without any P/L
+      g_dayMaxEquity = 0.0;
+      return;
+     }
    double ddPct = (adj > 0.0 && g_dayMinEquity > 0.0) ? (adj - g_dayMinEquity) / adj * 100.0 : 0.0;
    CsvAppend("daily_equity.csv",
              "date,baseline_equity,cashflow,end_equity,daily_pnl,daily_pnl_pct,min_equity_seen,max_equity_seen,max_intraday_drawdown_pct,limit_hit,baseline_method,note",
@@ -3581,10 +3918,19 @@ void AggAdd(Agg &a[], const string key, const double net, const double R, const 
    int i = AggFind(a, key);
    a[i].n++;
    a[i].net += net;
-   if(net > 0.0) { a[i].wins++; a[i].gp += net; }
-   else          { a[i].losses++; a[i].gl += -net; }
+   if(net > 0.0)      { a[i].wins++; a[i].gp += net; }
+   else if(net < 0.0) { a[i].losses++; a[i].gl += -net; }   // rev3 (L8): exactly 0 = breakeven, neither
    if(net < a[i].worst) a[i].worst = net;
    if(hasR) { a[i].nR++; a[i].sumR += R; }
+  }
+
+double CashflowBetween(const datetime &t[], const double &v[], const datetime from, const datetime to)
+  {
+   double s = 0.0;
+   for(int i = 0; i < ArraySize(t); i++)
+      if(t[i] > from && t[i] <= to)
+         s += v[i];
+   return s;
   }
 
 string AggHeader() { return "period,trades,wins,losses,win_rate_pct,gross_profit,gross_loss,net,profit_factor,avg_R,largest_loss"; }
@@ -3658,7 +4004,7 @@ void GenerateReports()
   {
    if(!InpWriteReports)
       return;
-   if(!HistorySelect(InpStatsFromDate, TimeCurrent() + 60))
+   if(!HistorySelect(InpStatsFromDate, NowServer() + 60))
      {
       Print("[ROF] REPORTS not generated: deal history could not be selected");
       return;
@@ -3676,6 +4022,25 @@ void GenerateReports()
          (ulong)HistoryDealGetInteger(d, DEAL_MAGIC) == InpMagicNumber &&
          (ent == DEAL_ENTRY_IN || ent == DEAL_ENTRY_INOUT))
          AddUnique(ids, nIds, (ulong)HistoryDealGetInteger(d, DEAL_POSITION_ID));
+     }
+
+   //--- cash flows (deposits, withdrawals, credit, bonus, corrections) for the drawdown %
+   datetime cfT[];
+   double   cfV[];
+   int      ncf = 0;
+   for(int i = 0; i < nd; i++)
+     {
+      ulong d = HistoryDealGetTicket(i);
+      if(d == 0)
+         continue;
+      long ty = HistoryDealGetInteger(d, DEAL_TYPE);
+      if(ty == DEAL_TYPE_BALANCE || ty == DEAL_TYPE_CREDIT || ty == DEAL_TYPE_BONUS || ty == DEAL_TYPE_CORRECTION)
+        {
+         ArrayResize(cfT, ncf + 1); ArrayResize(cfV, ncf + 1);
+         cfT[ncf] = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
+         cfV[ncf] = HistoryDealGetDouble(d, DEAL_PROFIT);
+         ncf++;
+        }
      }
 
    //--- build closed, non-reversed records, sorted by close time
@@ -3700,6 +4065,7 @@ void GenerateReports()
    Agg dayA[], weekA[], monA[], regA[], sesA[], dirA[], exitA[];
    double gp = 0, gl = 0, net = 0, sumR = 0, worst = 0, peak = 0, cum = 0, maxDD = 0, sumWin = 0, sumLoss = 0;
    double sumComm = 0, sumVol = 0;   // observed commission (deal history) vs InpCommissionRoundTurnPerLot
+   int    flat = 0;
    int    wins = 0, losses = 0, nR = 0, cw = 0, cl = 0, maxCW = 0, maxCL = 0, overPlan = 0, overBudget = 0;
    double startBal = (nr > 0) ? BalanceAtTime(recs[0].openTime) : 0.0;
    double peakEq = startBal, maxDDPct = 0.0;
@@ -3727,8 +4093,9 @@ void GenerateReports()
       sumComm += r.commission;
       sumVol  += r.volIn;
       net += r.net;
-      if(r.net > 0.0) { wins++; gp += r.net; sumWin += r.net; cw++; cl = 0; }
-      else            { losses++; gl += -r.net; sumLoss += r.net; cl++; cw = 0; }
+      if(r.net > 0.0)      { wins++; gp += r.net; sumWin += r.net; cw++; cl = 0; }
+      else if(r.net < 0.0) { losses++; gl += -r.net; sumLoss += r.net; cl++; cw = 0; }
+      else                 { flat++; }   // rev3 (L8): breakeven counts as neither win nor loss
       maxCW = MathMax(maxCW, cw);
       maxCL = MathMax(maxCL, cl);
       if(r.net < worst) worst = r.net;
@@ -3740,7 +4107,7 @@ void GenerateReports()
       maxDD = MathMax(maxDD, peak - cum);
       if(startBal > 0.0)
         {
-         double eq = startBal + cum;
+         double eq = startBal + cum + CashflowBetween(cfT, cfV, recs[0].openTime, r.closeTime);   // rev3 (L9)
          peakEq = MathMax(peakEq, eq);
          if(peakEq > 0.0) maxDDPct = MathMax(maxDDPct, (peakEq - eq) / peakEq * 100.0);
         }
@@ -3773,13 +4140,14 @@ void GenerateReports()
    d += StringFormat("info,news_filter,%s\r\n", CsvText(NewsStatusText()));
    string cfgDiff;
    bool cfgOk = IsValidatedConfig(InpSignalTF, InpFastEMA, InpSlowEMA, InpDonchianBars, InpATRPeriod, InpStopATRMultiplier,
-                                  InpRewardRisk, InpTrailATRMultiplier, InpUseBreakEven, InpMaxIncompleteWindowBars, cfgDiff);
+                                  InpRewardRisk, InpTrailATRMultiplier, InpUseBreakEven, InpMaxIncompleteWindowBars, InpMaxDataGapMin, cfgDiff);
    d += StringFormat("info,strategy_configuration,%s\r\n", (cfgOk ? "VALIDATED (research default)" : CsvText("UNVALIDATED: " + cfgDiff)));
    d += StringFormat("info,commission_input_round_turn_per_lot,%s\r\n", D2(InpCommissionRoundTurnPerLot));
    d += StringFormat("info,commission_observed_round_turn_per_lot,%s\r\n", (sumVol > 0.0 ? D2(-sumComm / sumVol) : "n/a (no closed trades)"));
    if(nr > 0)
      {
       d += StringFormat("overall,win_rate_pct,%.2f\r\n", 100.0 * wins / nr);
+      d += StringFormat("overall,breakeven_trades,%d\r\n", flat);
       d += StringFormat("overall,profit_factor,%s\r\n", (gl > 0 ? DoubleToString(gp / gl, 3) : "n/a"));
       d += StringFormat("overall,net_profit,%s\r\n", D2(net));
       d += StringFormat("overall,gross_profit,%s\r\noverall,gross_loss,%s\r\n", D2(gp), D2(gl));
@@ -4009,6 +4377,14 @@ int OnInit()
       err = "gold price range must satisfy 0 < InpMinGoldPrice < InpMaxGoldPrice";
    else if(InpMaxIncompleteWindowBars < 0 || InpMaxIncompleteWindowBars > InpDonchianBars)
       err = "InpMaxIncompleteWindowBars must be 0..InpDonchianBars";
+   else if(InpMaxDataGapMin < 5 || InpMaxDataGapMin > 240)
+      err = "InpMaxDataGapMin must be 5..240";
+   else if(InpReopenSpreadPoints <= 0 || InpReopenWindowMin < 0 || InpReopenWindowMin > 240)
+      err = "InpReopenSpreadPoints must be > 0 and InpReopenWindowMin 0..240";
+   else if(InpMaxCloseDelaySec < 0 || InpMaxCloseDelaySec > HARD_MAX_CLOSE_DELAY_SEC)
+      err = StringFormat("InpMaxCloseDelaySec must be 0..%d", HARD_MAX_CLOSE_DELAY_SEC);
+   else if(InpBackstopLossPct <= InpDailyLossLimitPct || InpBackstopLossPct > HARD_MAX_BACKSTOP_PCT)
+      err = StringFormat("InpBackstopLossPct must be > InpDailyLossLimitPct and <= %.2f", HARD_MAX_BACKSTOP_PCT);
 
    if(err != "")
      {
@@ -4020,7 +4396,7 @@ int OnInit()
    string cfgDiff;
    bool cfgValidated = IsValidatedConfig(InpSignalTF, InpFastEMA, InpSlowEMA, InpDonchianBars, InpATRPeriod,
                                          InpStopATRMultiplier, InpRewardRisk, InpTrailATRMultiplier,
-                                         InpUseBreakEven, InpMaxIncompleteWindowBars, cfgDiff);
+                                         InpUseBreakEven, InpMaxIncompleteWindowBars, InpMaxDataGapMin, cfgDiff);
    if(!cfgValidated && !InpAllowUnvalidatedConfig)
      {
       Print("[ROF] INIT FAILED: UNVALIDATED strategy configuration: ", cfgDiff,
@@ -4074,6 +4450,7 @@ int OnInit()
    //--- TimeCurrent() can be stale right after a terminal start; use the later clock
    RefreshDailyState(true, (datetime)MathMax((long)TimeCurrent(), (long)TimeTradeServer()));
    ComputeFridayCloseTime();
+   LoadDeferState();
    RestoreEmergencyState();
    g_riskCleanupDone = false;   // cleanup runs from ServiceHousekeeping once positions are reliably loaded
    CheckSymbolPrice();   // may defer to first tick if no price yet
@@ -4114,6 +4491,11 @@ int OnInit()
                       InpRiskPercent, InpDailyLossLimitPct, YN(InpCloseOnDailyLimit), YN(InpPersistDailyState),
                       InpMaxTradesPerDay, InpMaxLotLimit, ScopeName(), (g_netting ? "netting" : "hedging"),
                       (g_timerOk ? "running" : "FAILED")));
+   Print(StringFormat("[ROF] Daily-limit forced close (H1): abnormal spread > %d pts, deferral only within %d min of a market reopen, max %d s, emergency backstop %.2f%% | PROVISIONAL values - calibrate on OneRoyal (see report)",
+                      InpReopenSpreadPoints, InpReopenWindowMin, InpMaxCloseDelaySec, InpBackstopLossPct));
+   Print(StringFormat("[ROF] Broker swap: long %.2f short %.2f (mode %d, triple-swap day %d) - swap is NOT included in planned risk; it is reported per trade",
+                      SymbolInfoDouble(_Symbol, SYMBOL_SWAP_LONG), SymbolInfoDouble(_Symbol, SYMBOL_SWAP_SHORT),
+                      (int)SymbolInfoInteger(_Symbol, SYMBOL_SWAP_MODE), (int)SymbolInfoInteger(_Symbol, SYMBOL_SWAP_ROLLOVER3DAYS)));
    Print(StringFormat("[ROF] Commission in sizing: %.2f per 1.00 lot ROUND TURN (open + close). OrderCalcProfit excludes commission, so it is counted once. Swap is NOT included in planned risk.",
                       InpCommissionRoundTurnPerLot));
    if(InpCommissionRoundTurnPerLot == 0.0)
@@ -4201,6 +4583,7 @@ void OnTick()
 
    //--- Protections on EVERY tick (also run from OnTimer)
    datetime now = TimeCurrent();
+   TrackMarketReopen(now);
    RetryTimerIfNeeded(now);
    RefreshDailyState(false, now);
    RetryBaselineIfNeeded(now);

@@ -12,14 +12,16 @@ import rof_data as D
 #--- The ONLY configuration with research evidence (docs/V3_REPORT.md, stage 6).
 #--- The EA refuses any other configuration unless InpAllowUnvalidatedConfig = true.
 VALIDATED_V3 = {"tf": "h4", "N": 55, "stop_atr": 2.0, "trail_atr": 3.0, "tpR": 4.0,
-                "ema_fast": 50, "ema_slow": 200, "atr_period": 14, "max_incomplete_window": 3}
+                "ema_fast": 50, "ema_slow": 200, "atr_period": 14, "max_incomplete_window": 3,
+                "integrity": "gap", "max_gap_min": 30}   # rev3: session/gap-based data rule (EA BarDataProblem)
 
 
 def v3_validated(F):
     """Signal of the protected, validated V3 configuration."""
     c = VALIDATED_V3
     return refine(strat_donchian(F, N=c["N"], stop_atr=c["stop_atr"], trail_atr=c["trail_atr"], tf=c["tf"],
-                                 max_incomplete_window=c["max_incomplete_window"]), F, tpR=c["tpR"])
+                                 max_incomplete_window=c["max_incomplete_window"], integrity=c["integrity"]),
+                  F, tpR=c["tpR"])
 
 
 class Frames:
@@ -114,7 +116,7 @@ def strat_v2(F, stop_mult=1.5, tpR=2.0, tol=0.25, rsi_buy=52, rsi_sell=48, adx_m
 
 # ---------------------------------------------------------------- B: H1 Donchian breakout
 def strat_donchian(F, N=20, stop_atr=2.0, trail_atr=3.0, tpR=np.nan, adx_min=None, tf="h1", trend_filter=True,
-                   max_incomplete_window=3):
+                   max_incomplete_window=3, integrity="gap"):
     n = len(F.t)
     s = _empty(n)
     hc = F.A(tf, "close", lambda f: f["c"])
@@ -130,16 +132,17 @@ def strat_donchian(F, N=20, stop_atr=2.0, trail_atr=3.0, tpR=np.nan, adx_min=Non
     # only on the first M5 bar after the signal-bar close (fresh breakout)
     fresh = np.concatenate(([False], np.diff(np.nan_to_num(hidx, nan=-1)) != 0))
     # data integrity: the signal bar AND every bar of the channel window must be complete
-    ok_sig = F.A(tf, "complete", lambda f: f["complete"].astype(float)) == 1.0
+    flag = "clean" if integrity == "gap" else "complete"      # rev3 "gap" rule; rev2 "count" rule kept for comparison
+    ok_sig = F.A(tf, flag, lambda f: f[flag].astype(float)) == 1.0
     # tolerance for legitimate short sessions (holidays): at most max_incomplete_window
     # incomplete bars among the N channel bars (policy fixed BEFORE looking at results)
     from numpy.lib.stride_tricks import sliding_window_view
     def _inc(f):
-        x = (~f["complete"]).astype(float)
+        x = (~f[flag]).astype(float)
         out = np.full(len(x), np.nan)
         out[N:] = sliding_window_view(x, N).sum(axis=1)[:-1]
         return out
-    ok_win = F.A(tf, f"win_incomplete{N}", _inc) <= max_incomplete_window
+    ok_win = F.A(tf, f"win_{flag}{N}", _inc) <= max_incomplete_window
     fresh = fresh & ok_sig & ok_win
     up = fresh & (hc > hh) & (e50 > e200)
     dn = fresh & (hc < ll) & ((e50 < e200) if trend_filter else True)

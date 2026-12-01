@@ -35,18 +35,31 @@ DAY = 86400
 
 
 class Cost:
-    def __init__(self, spread_floor=0.30, spread_frac=0.0001, slip=0.05, stop_slip=0.10, comm_oz=0.0):
+    def __init__(self, spread_floor=0.30, spread_frac=0.0001, slip=0.05, stop_slip=0.10, comm_oz=0.0,
+                 swap_long=0.0, swap_short=0.0, triple_dow=2, contract=100.0):
         self.spread_floor = spread_floor     # USD
         self.spread_frac = spread_frac       # fraction of price
         self.slip = slip                     # USD per market fill
         self.stop_slip = stop_slip           # extra USD on stop-type exits
         self.comm_oz = comm_oz               # ROUND-TURN commission per oz (USD 7 per 1.00 lot of 100 oz = 0.07)
+        # rev3 swap: USD per 1.00 lot per night (negative = cost), charged at each server-midnight
+        # rollover while open; the rollover AFTER weekday triple_dow (0=Mon .. 2=Wed) counts 3 nights.
+        self.swap_long = swap_long
+        self.swap_short = swap_short
+        self.triple_dow = triple_dow
+        self.contract = contract
 
     def spread(self, px):
         return max(self.spread_floor, self.spread_frac * px)
 
     def label(self):
-        return f"spread>=max({self.spread_floor},{self.spread_frac*1e4:.1f}bp) slip={self.slip} stopslip={self.stop_slip} comm/oz={self.comm_oz}"
+        return (f"spread>=max({self.spread_floor},{self.spread_frac*1e4:.1f}bp) slip={self.slip} stopslip={self.stop_slip} "
+                f"comm/oz={self.comm_oz} swap/lot/night L={self.swap_long} S={self.swap_short}")
+
+    def with_swap(self, swap_long, swap_short):
+        c = Cost(self.spread_floor, self.spread_frac, self.slip, self.stop_slip, self.comm_oz,
+                 swap_long, swap_short, self.triple_dow, self.contract)
+        return c
 
 
 BASE_COST = Cost()
@@ -149,6 +162,11 @@ def backtest(b, sig, cost=BASE_COST, rules=None, t_from=None, t_to=None, skipped
             continue
         if st["count"] >= rules.max_per_day:
             continue
+        # rev3 (L12, mirrors EA): the remaining daily budget must cover the trade's planned risk
+        if (equity - st["base"] * (1 - lim)) < equity * rules.risk_pct / 100.0 - 1e-9:
+            if skipped is not None:
+                skipped.append({"i": int(i), "t": int(t[i]), "why": "daily_budget"})
+            continue
         dr = int(d_[i])
         stop = float(sig["stop"][i])
         if not np.isfinite(stop) or stop <= 0:
@@ -181,13 +199,21 @@ def backtest(b, sig, cost=BASE_COST, rules=None, t_from=None, t_to=None, skipped
         if setup is not None:
             used_setups.add(setup[i])
 
-        def money(px):             # floating P/L (after commission) at exit price px
+        swap_oz = [0.0]            # accrued swap per oz (negative = cost)
+        swap_rate = (cost.swap_long if dr == 1 else cost.swap_short) / cost.contract
+
+        def money(px):             # floating P/L (after commission and accrued swap) at exit price px
             p = (px - entry) if dr == 1 else (entry - px)
-            return (p - cost.comm_oz) * oz
+            return (p - cost.comm_oz + swap_oz[0]) * oz
 
         exit_px, reason, j = None, None, i
         for j in range(i, n):
             spj = cost.spread(o[j])
+            if j > i and t[j] // DAY != t[j - 1] // DAY and swap_rate != 0.0:
+                for dd in range(int(t[j - 1] // DAY), int(t[j] // DAY)):
+                    wd = (dd + 3) % 7                      # weekday of the day being rolled over
+                    if wd <= 4:                            # Mon..Fri rollovers only (Wed = triple covers the weekend)
+                        swap_oz[0] += swap_rate * (3 if wd == cost.triple_dow else 1)
             if t[j] // DAY != st["day"]:
                 mark = o[j] if dr == 1 else o[j] + spj
                 new_day(t[j] // DAY, money(mark))
@@ -257,6 +283,7 @@ def backtest(b, sig, cost=BASE_COST, rules=None, t_from=None, t_to=None, skipped
                 events.append(("daily_limit", int(t[j])))
             st["hit"] = True
         trades.append({"i": int(i), "t_in": int(t[i]), "t_out": int(t[j]), "dir": dr, "R": R,
+                       "swap_R": swap_oz[0] / risk,
                        "stop": stop, "entry": entry, "exit": exit_px, "reason": reason,
                        "lots": lots, "pnl_money": pnl_money, "equity": equity,
                        "regime": int(regime[i]) if regime is not None else 0,

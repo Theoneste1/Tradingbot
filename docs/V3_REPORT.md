@@ -1,10 +1,205 @@
 # ROF Gold Trader V3: audit, research, implementation and validation report
 
-Date: 2026-12-01 · Revision 2 (independent-review corrections) · Branch: `develop` · Source: [ROF_Gold_Trader_V3.mq5](../ROF_Gold_Trader_V3.mq5) · Tests: [tests/ROF_V3_Tests.mq5](../tests/ROF_V3_Tests.mq5), [research/tests/](../research/tests)
+Date: 2026-12-02 · **Revision 3** (corrections after the final technical review; see section R3, which takes precedence over older figures below) · Revision 2: 2026-12-01 · Branch: `develop` · Source: [ROF_Gold_Trader_V3.mq5](../ROF_Gold_Trader_V3.mq5) · Tests: [tests/ROF_V3_Tests.mq5](../tests/ROF_V3_Tests.mq5), [research/tests/](../research/tests)
 
 **Bottom line.** V2.05 has no trading edge: it loses about 0.18R per trade after costs over more than 8,000 simulated trades. V3 replaces its strategy with an H4 trend-breakout system. That system was the most robust of the five families tested, but the evidence for it is **weak** (t ≈ 1.7, chosen after an out-of-sample look). V3 compiles cleanly and runs correctly in MT5. **Recommendation: requires correction before it can be relied on; at most, run it for further demo testing.** See section 10.
 
 The review corrections did not change any hard limit (0.5% risk per trade, 2% daily loss, 3 entries a day, 1.00 lot). They did not redesign the strategy or remove any safety feature.
+
+---
+
+## R3. Revision 3: corrections after the final technical review (2026-12-02)
+
+**Baseline preserved.** Revision 2 is kept as git tag `v3-rev2` (commit 5225633) and as [versions/ROF_Gold_Trader_V3_rev2.mq5](../versions/ROF_Gold_Trader_V3_rev2.mq5).
+
+**Not changed:**
+- the hard limits: 0.5% risk per trade, 2% daily loss, 3 entries a day, 1.00 lot;
+- the validated H4 strategy constants, and their input defaults (checked with `git diff v3-rev2`);
+- no strategy parameter was optimised.
+
+**Evidence:** everything below was verified with MetaEditor, the MT5 Strategy Tester and Python `unittest`. The files are in [research/results/mt5_rev3_2026-12-02/](../research/results/mt5_rev3_2026-12-02) and [stage8](../research/results/stage8_rev3_data_rule_and_swap.txt).
+
+**Data source:** all MT5 runs used **MetaQuotes-Demo** data. They prove the code behaves correctly, **not** that it is compatible with OneRoyal.
+
+### Priority 1: H2, unreliable daily baseline (fixed)
+
+**Baseline states.** The day baseline is now one of four kinds:
+
+| Method | Meaning | Status |
+|---|---|---|
+| 0 | Live capture at the first tick of the day | Reliable |
+| 1 | Reconstructed from history, complete | Reliable |
+| 2 | Reconstructed from history, incomplete | Unreliable |
+| 3 | Current-equity fallback (e.g. account funded today) | Unreliable |
+
+**Behaviour:**
+- **While the baseline is unreliable:** the daily limit is **neither latched nor enforced by closing positions** (`DL_SUSPENDED`, logged every 5 minutes). New entries stay blocked (`REJ_BASELINE`), and open positions keep their stop loss.
+- **When a reliable baseline arrives:** the daily loss is recalculated, logged, and `CheckDailyLossProtection()` runs immediately, so a genuine breach is latched and enforced at once.
+- **After a restart:** a latch saved with an unreliable baseline is **discarded** and re-evaluated, while a latch saved with a reliable baseline is **restored**.
+- **Cash flows:**
+  - captured baselines (methods 0 and 3) count only deals *after* the capture time;
+  - baselines reconstructed to midnight (methods 1 and 2) count deals *from* midnight;
+  - this fixes reviewer item L4, a deposit stamped exactly at midnight.
+
+**Tests:** 13 MQL5 checks, all passing. They cover:
+- account funded today → method 3, unreliable, no double-counted deposit;
+- entries blocked with `REJ_BASELINE`;
+- a 4.8% loss against an overstated unreliable baseline does **not** latch;
+- no retry before 60 s, and a reliable baseline after the retry (~60 s);
+- the recalculated loss is below the limit, so no latch;
+- a genuine 2.9% loss against a reliable baseline latches at once;
+- a restart *before* recovery discards the unreliable latch, and a restart *after* recovery restores the genuine one.
+
+**Not testable in the tester:** truly missing or delayed M1 history after a terminal start. That is emulated here with an overstated baseline, and must be checked on the OneRoyal demo.
+
+### Priority 2: H1, abnormal spread at the daily reopen (fixed, needs calibration)
+
+**What the EA does:**
+- Actual equity is always used; nothing is normalised.
+- The **latch is never delayed.** Only the *forced close* may be deferred, and only if **all** of these hold:
+  - the spread is above `InpReopenSpreadPoints`;
+  - it is within `InpReopenWindowMin` of a detected market reopen (the first tick after at least 15 minutes without ticks);
+  - `InpMaxCloseDelaySec` is greater than 0;
+  - the loss is below `InpBackstopLossPct`.
+- It **closes immediately** when:
+  - the spread returns to the threshold or below;
+  - the maximum delay is reached;
+  - the loss reaches the backstop;
+  - or the abnormal spread occurs outside the reopen window.
+- The deferral start time is persisted, so a restart cannot reset the delay. It is cleared at the next server day.
+- **Hard bounds:** the delay is at most 900 s, and the backstop must be above the daily limit and at most 3%. Entries remain blocked throughout: the latch, the spread cap and the entry hours all apply.
+- **Logging:** the trigger loss and spread, each 30-second progress step, the deferral duration and the final close reason all go to the log and to `decisions.csv` (event `DAILY_LIMIT`).
+
+**Evidence on real MetaQuotes-Demo reopen ticks** ([reopen_scenario_H1](../research/results/mt5_rev3_2026-12-02/reopen_scenario_H1/result.txt), 7 of 7 checks pass). The scenario test opens a real EA position and emulates the loss level; everything else is the shipped code.
+
+| Date | Spread at trigger | Loss | What happened |
+|---|---|---|---|
+| 2026-11-10 01:00:13 | 5,461 points | 2.06% | Latched at once, close deferred; spread back to 46 points after **34 s**, closed at **1.57%** loss. The rev2 code would have closed at 2.06%, so the deferral avoided **0.49% of equity** in spread cost. Entries stayed blocked. |
+| 2026-11-11 01:00:10 | 1,661 points | 2.90% | Above the 2.5% backstop: **closed in the same second, no deferral.** |
+
+- **Reopen spreads observed** in the 2026-09 to 11 runs: **173 to 14,891 points at 01:00 server time.**
+- **Max-delay path:** never reached on real data, because spreads normalised quickly. It is covered by the unit tests only.
+
+**The default values are provisional and must not be read as safe:**
+
+| Input | Default |
+|---|---|
+| `InpReopenSpreadPoints` | 80 |
+| `InpReopenWindowMin` | 30 |
+| `InpMaxCloseDelaySec` | 300 |
+| `InpBackstopLossPct` | 2.5 |
+
+**Calibrating on OneRoyal:**
+1. Record the XAUUSD spread every few seconds from 00:55 to 01:15 server time, and at mid-session, for at least two weeks.
+2. Set `InpReopenSpreadPoints` just above the mid-session spread at the 99th percentile, so that only genuine reopen spikes count as abnormal.
+3. Set `InpMaxCloseDelaySec` to about the 95th-percentile time it takes the reopen spread to fall back below that threshold, never more than 900.
+4. Keep `InpBackstopLossPct` close to 2%. The difference is the most extra daily loss you accept while waiting for the spread to normalise.
+5. Set `InpMaxCloseDelaySec = 0` to restore the strict rev2 behaviour: close at once whatever the spread.
+
+**Not fixable here:** the broker's own server-side stop loss can still be hit by a reopen spread spike. One H1 test position (#18) was stopped at 01:00:00 with 62 points of slippage. This is a known limitation.
+
+### Priority 3: M1, DST mismatch and false incomplete-bar rejections (fixed)
+
+**Root cause.** The rev2 rule compared an H4 bar's M5 bar count with an 8-week median. In the US/EU daylight-saving mismatch weeks the broker's daily break moves by an hour, and in thin markets MT5 creates no bar for a minute without ticks.
+
+**New rule** (`BarDataProblem()` in the EA, `resample(...)["clean"]` in research):
+- A gap in the 1-minute history is **explained** (a market closure) if the bars on either side of it lie on **different server days**, or if it falls entirely inside a non-session interval of the broker's own schedule (`SymbolInfoSessionTrade`). This covers the daily break, weekends, holiday early closes and late opens, and DST-shifted breaks.
+- Any other gap of **at least 30 minutes** within one trading day is **unexplained**, i.e. missing data. The 30-minute threshold was fixed from the data's gap distribution, not from trading results: since 2018 the research data has only about 20 within-day gaps of 20 minutes or more.
+- The H4 bar's **OHLC must equal the aggregate of its M1 bars**, which detects partly synchronised or corrupted history.
+- Invalid OHLC is **never** accepted, and missing M1 history means rejection.
+- The signal bar must be clean; at most 3 channel bars may have gaps; corrupted channel bars are never tolerated.
+
+**A defect caught during this work, before release:** the first version classified a gap that *starts* exactly at 00:00 as within one day. That would have flagged the normal daily break as missing data. It is fixed in both the EA and research, with a regression test.
+
+**Tests:**
+- 6 Python tests (normal break, DST-shifted break at exactly midnight, weekend and holiday early close, thin-market 20-minute holes, a genuine 45-minute gap, a gap spanning two bars);
+- 9 MQL5 checks (the same cases plus a gap inside the broker's session break, and corrupted OHLC).
+
+**MT5 run A3** (default H4, 2025-01-02 to 2026-11-30, 79% real ticks):
+- **2** data-integrity rejections, down from 26 in rev2, with **0** in DST-mismatch windows.
+- The two left are a 33-minute gap on 2025-09-22 and a 59-minute gap on 2025-12-24 (a holiday session). They may be genuine feed gaps or holiday pauses; both were rejected, the conservative choice.
+
+**Research rerun** ([stage8](../research/results/stage8_rev3_data_rule_and_swap.txt)): 294 H4 bars are flagged, versus 875 under the rev2 rule.
+
+| Rule | Trades | E[R] | t | In-sample / out-of-sample E[R] |
+|---|---|---|---|---|
+| rev2 count rule | 362 | +0.116 | 1.73 | — |
+| **rev3 gap rule (now validated)** | **417** | **+0.099** | **1.62** | +0.097 / +0.101 |
+
+The new rule is slightly weaker in E[R] and was adopted for correctness, not performance.
+
+### Priority 4: swap in research (implemented; profitability depends on OneRoyal's rates)
+
+**Engine:** `Cost(swap_long, swap_short, triple_dow)` charges swap at each Monday–Friday server-midnight rollover, with Wednesday triple, so a full week is 7 nights. Swap is included in floating equity, and therefore in the daily-limit check. 4 Python tests cover it.
+
+**Scenarios** (validated configuration, rev3 data rule, 2009-06 to 2025-09; USD per 1.00 lot per night, negative = cost):
+
+| Long, short swap | E[R] base | t | Mean swap per trade | E[R] stress |
+|---|---|---|---|---|
+| 0, 0 | +0.099 | 1.62 | 0 | +0.074 |
+| −25, +5 | +0.078 | 1.29 | −0.021R | +0.053 |
+| −50, 0 | +0.050 | 0.84 | −0.049R | +0.026 |
+| −75, −10 | +0.019 | 0.32 | −0.080R | −0.005 |
+| −100, −20 | −0.012 | −0.21 | −0.111R | −0.036 |
+
+**Break-even long swap:** about **−101** USD per lot per night with base costs, and **−76** with stress costs.
+
+**Conclusion:**
+- **The edge stays positive only if OneRoyal's long gold swap is milder than about −$75 to −$100 per lot per night, and it is never statistically significant.**
+- In the MetaQuotes-Demo MT5 run, swap averaged −$10.97 over 29 trades (about −0.01R per trade).
+- **OneRoyal's rates are unknown.** The EA now prints `SYMBOL_SWAP_LONG/SHORT`, the swap mode and the triple-swap day at start-up; read them on the demo before drawing any conclusion.
+- *Simplification:* a constant USD swap is used over 2009–2025, although real swaps vary with interest rates and the gold price.
+
+The EA's planned risk still excludes swap. Adding accrued swap to the stop check would change exits, i.e. the strategy, without research support. Swap is reported per trade and counted in daily equity.
+
+### Priority 5: other reliability fixes
+
+| Item | Change | Verified by |
+|---|---|---|
+| M4: close detection | A position is closed when the deal history shows all volume out; it no longer depends on the terminal's position list at `DEAL_ADD`. Risk-record clean-up runs hourly, not once per session. | Run A3: 29 positions and +$501.41 in `trades.csv`, exactly matching MT5's report |
+| L1: lost risk record | The estimated budget uses the **balance at entry**, not current equity (which already includes the position's floating loss). | Code review |
+| L2: stop after slippage | The readjusted SL is rounded toward entry, never looser than planned. | Code review |
+| L5: clocks | History queries use `max(TimeCurrent, TimeTradeServer)`. | MQL5 check |
+| L8: breakeven trades | Counted as neither win nor loss; `breakeven_trades` added to diagnostics. | Code review |
+| L9: drawdown % | Includes deposits and withdrawals. | Code review |
+| L10: comment length | Compact `ROF3 B B50.00 E49.80 G1` form, with a whole-currency fallback when over 31 characters. | 3 MQL5 checks |
+| L11: test isolation | Test builds use their own `ROFTEST.` global-variable namespace and refuse to start outside the Strategy Tester. | MQL5 check |
+| L12: daily budget | **New, stricter entry gate:** an entry is refused when daily loss + 0.5% planned risk would exceed the 2% limit. It is mirrored in research and never triggered historically. | Python test |
+| Reports | No `daily_equity.csv` rows for weekend days without P/L. | Run A3: 0 weekend rows (was 199) |
+| Start-up log | Prints the H1 settings and the broker's swap specification. | Run log |
+| M3: holiday Fridays | **Not changed.** The weekly session schedule does not include holidays. | Remains a limitation |
+
+### Rev3 test results (actual tool output)
+
+| Test | Result |
+|---|---|
+| MetaEditor: `ROF_Gold_Trader_V3.mq5`, `tests/ROF_V3_Tests.mq5`, `tests/ROF_V3_ReopenScenario.mq5` | 0 errors, 0 warnings each (confirmed in metaeditor.log) |
+| MQL5 unit and regression tests (Strategy Tester) | **95 passed, 0 failed** |
+| H1 reopen scenario on real ticks | **7 passed, 0 failed** |
+| Python research tests | **23 passed** |
+| A3: default H4 backtest; trades.csv vs MT5 report | 29 trades, +$501.41 in both |
+| B3: news filter on in the tester | 0 trades; 57 entries rejected "news calendar not verified" |
+
+**The rev3 runs used MetaQuotes-Demo data, not OneRoyal.** An attempt to force the daily limit through normal trading (C3) did not trigger under the new L12 gate; the H1 path was therefore tested with the scenario harness instead.
+
+### Tests that require a real OneRoyal demo terminal
+
+These can't be completed in the Strategy Tester:
+1. **Broker specification:** the start-up line (filling modes, stops and freeze levels, tick value, contract size, base currency, **swap long/short**, commission).
+2. **Spread calibration:** two weeks of spread records around 01:00 and at mid-session, to set the H1 inputs.
+3. **Live news calendar:** `NEWS FILTER VERIFIED` at start-up, then `NOT VERIFIED - BLOCKED` after a disconnect.
+4. **Real restarts:** with a position open; after the daily limit is hit; during a close deferral; with missing history right after a terminal start (H2 for real).
+5. **Execution events:** partial fills, requotes, broker rejections, and `COMMISSION MISMATCH`.
+6. **Holiday Fridays:** behaviour around a holiday Friday and the Christmas or New Year sessions.
+
+### Remaining blockers before demo trading
+
+- **H1, H2 and M1 are corrected, and their regression tests pass.**
+- **Before *controlled demo trading*:**
+  - **calibrate the H1 inputs** on OneRoyal (items 1–2 above);
+  - **read OneRoyal's swap rates** and rerun stage 8 with them: if the long swap is around −$75 per lot per night or worse, the researched edge is gone;
+  - **pass the live restart and news tests** (items 3–4) with no trading, or with minimum size.
+- **Not blockers for demo trading, but unresolved:** the edge is weak (t ≈ 1.6); there are few trades on $10k at 0.5% risk; holiday Fridays are not handled; and broker-side reopen stop-outs remain possible.
 
 ---
 
@@ -456,7 +651,9 @@ Reports are written to the terminal's `Common\Files\ROF_V3\<login>_<symbol>_<mag
 
 1. Set Expert to `ROF\tests\ROF_V3_Tests`, symbol XAUUSD, any timeframe.
 2. Use a short date range (e.g. 2 days), the 1-minute OHLC model, and a $10,000 deposit.
-3. Start the test. In the Journal tab, expect: `ROF V3 TESTS: 58 passed, 0 failed`. Any failure is printed as `TEST FAILED: <name>`.
+3. Start the test. In the Journal tab, expect: `ROF V3 TESTS: 95 passed, 0 failed`. Any failure is printed as `TEST FAILED: <name>`. (95 checks since revision 3).
+4. **H1 reopen scenario (revision 3):** run Expert `ROF\tests\ROF_V3_ReopenScenario` on XAUUSD with real ticks, 2026.11.09 to 2026.11.12, $10,000 deposit; the config is in `research/results/mt5_rev3_2026-12-02/reopen_scenario_H1/tester_config.ini`. Expect `ROF V3 REOPEN SCENARIO: 7 passed, 0 failed`. The dates need tick history that contains those reopens, so use another real reopen date if your server lacks it.
+5. Both test EAs refuse to start outside the Strategy Tester and use their own `ROFTEST.` global variables, so they cannot touch live EA state.
 
 ### D. Backtest of the validated configuration
 
@@ -471,9 +668,9 @@ Reports are written to the terminal's `Common\Files\ROF_V3\<login>_<symbol>_<mag
 
 ```
 cd research
-python -m unittest discover -s tests -v                          (12 tests)
+python -m unittest discover -s tests -v                          (23 tests since revision 3)
 set ROF_DATA_DIR=<folder with XAU_5m_data.jsonl>
-python run_stage6.py   /   python run_stage7.py                  (validated configuration / data integrity)
+python run_stage6.py / run_stage7.py / run_stage8.py           (validated configuration / data integrity / rev3 rule + swap scenarios)
 ```
 
 ## 8. MT5 test configuration and results

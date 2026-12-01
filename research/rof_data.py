@@ -114,7 +114,7 @@ def load_clean(fname, start_year=2009, verbose=True):
     return d
 
 
-def resample(b, sec, complete_frac=0.8, base_sec=300):
+def resample(b, sec, complete_frac=0.8, base_sec=300, max_gap_min=30):
     """Aggregate bars to a higher timeframe.
 
     Returns open time 't', close time 'tc', OHLC, 'n' (number of base bars) and
@@ -135,6 +135,20 @@ def resample(b, sec, complete_frac=0.8, base_sec=300):
         "n": (end - idx).astype(np.int64),
     }
     out["tc"] = out["t"] + sec
+    # rev3 rule (mirrors the EA's BarDataProblem): a bar is "clean" unless an UNEXPLAINED
+    # gap overlaps it = a gap of >= max_gap_min between consecutive base bars that stays
+    # inside one server day. Gaps crossing a server-day boundary are market closures
+    # (daily break, weekend, holiday early close / late open, DST-shifted break).
+    out["clean"] = np.ones(len(idx), bool)
+    bt = b["t"]
+    gs = bt[:-1] + base_sec
+    ge = bt[1:]
+    # bars on either side of the gap lie on the same server day -> not a market closure
+    unexpl = ((ge - gs) >= max_gap_min * 60) & ((bt[:-1] // 86400) == (bt[1:] // 86400))
+    for a, z in zip(gs[unexpl], ge[unexpl]):
+        k0 = np.searchsorted(out["t"], a // sec * sec)
+        k1 = np.searchsorted(out["t"], (z - 1) // sec * sec, side="right")
+        out["clean"][k0:k1] = False
     if sec <= base_sec:
         out["complete"] = np.ones(len(idx), bool)
         return out

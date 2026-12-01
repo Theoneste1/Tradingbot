@@ -151,18 +151,180 @@ void TestValidation()
    double v[] = {48, 36, 48, 47, 48};
    Check(Near(MedianOf(v), 48.0), "median");
    string diff;
-   Check(IsValidatedConfig(PERIOD_H4, 50, 200, 55, 14, 2.0, 4.0, 3.0, false, 3, diff), "researched H4 configuration is validated");
-   Check(!IsValidatedConfig(PERIOD_H1, 50, 200, 55, 14, 2.0, 4.0, 3.0, false, 3, diff) && StringFind(diff, "PERIOD_H1") >= 0,
+   Check(IsValidatedConfig(PERIOD_H4, 50, 200, 55, 14, 2.0, 4.0, 3.0, false, 3, 30, diff), "researched H4 configuration is validated");
+   Check(!IsValidatedConfig(PERIOD_H1, 50, 200, 55, 14, 2.0, 4.0, 3.0, false, 3, 30, diff) && StringFind(diff, "PERIOD_H1") >= 0,
          "H1 is NOT validated");
-   Check(!IsValidatedConfig(PERIOD_H4, 50, 200, 55, 14, 1.5, 4.0, 3.0, false, 3, diff), "changed stop is NOT validated");
-   Check(!IsValidatedConfig(PERIOD_H4, 50, 200, 55, 14, 2.0, 4.0, 3.0, true, 3, diff), "break-even ON is NOT validated");
+   Check(!IsValidatedConfig(PERIOD_H4, 50, 200, 55, 14, 1.5, 4.0, 3.0, false, 3, 30, diff), "changed stop is NOT validated");
+   Check(!IsValidatedConfig(PERIOD_H4, 50, 200, 55, 14, 2.0, 4.0, 3.0, true, 3, 30, diff), "break-even ON is NOT validated");
    Check(IsValidatedConfig(InpSignalTF, InpFastEMA, InpSlowEMA, InpDonchianBars, InpATRPeriod, InpStopATRMultiplier,
-                           InpRewardRisk, InpTrailATRMultiplier, InpUseBreakEven, InpMaxIncompleteWindowBars, diff),
+                           InpRewardRisk, InpTrailATRMultiplier, InpUseBreakEven, InpMaxIncompleteWindowBars, InpMaxDataGapMin, diff),
          "EA input DEFAULTS equal the validated configuration");
+  }
+
+
+//--- 8. H2: unreliable daily baseline (rev3)
+void ResetDayState()
+  {
+   GlobalVariablesDeleteAll("ROFTEST.");
+   g_dayStart = 0; g_baseEquity = 0.0; g_baseTime = 0; g_baseMethod = 0; g_dailyLimitHit = false;
+   g_cashflow = 0.0; g_deferStart = 0; g_baseNote = ""; g_lastBaselineRetry = 0;
+  }
+
+void TestUnreliableBaseline()
+  {
+   //--- pure decision
+   Check(DailyLimitActionOf(false, false, 4.0, 2.0) == DL_SUSPENDED, "H2: unreliable baseline + loss above limit -> SUSPENDED (no latch)");
+   Check(DailyLimitActionOf(true,  false, 4.0, 2.0) == DL_LATCH,     "H2: reliable baseline + loss above limit -> LATCH");
+   Check(DailyLimitActionOf(true,  false, 1.0, 2.0) == DL_OK,        "H2: reliable baseline + loss below limit -> OK");
+   Check(DailyLimitActionOf(false, true,  0.0, 2.0) == DL_LATCHED,   "H2: an existing latch is never released intraday");
+
+   datetime now   = NowServer();
+   double   eq    = AccountInfoDouble(ACCOUNT_EQUITY);
+   datetime today = DayStartOf(now);
+
+   //--- funded today: reconstruction is non-positive -> current-equity fallback (method 3), no double-counted deposit
+   ResetDayState();
+   RefreshDailyState(true, now);
+   Check(g_baseMethod == 3 && !BaselineReliable(), "H2: account funded today -> current-equity fallback, marked UNRELIABLE");
+   Check(MathAbs(DailyLossPct()) < 0.01, "H2: same-second deposit is not double-counted (daily loss ~0%)");
+   string det;
+   bool timerWas = g_timerOk;
+   g_timerOk = true;                                   // reach the baseline guard (no timer in the test build)
+   int rej = EntryGuards(1.0, today, det);
+   g_timerOk = timerWas;
+   Check(rej == REJ_BASELINE, "H2: entries blocked while the baseline is unreliable (REJ_BASELINE)");
+
+   //--- overstated unreliable baseline (missing / delayed price data): must NOT latch
+   g_baseEquity = eq * 1.05; g_baseMethod = 2; g_baseTime = today + 3600 * 23; g_cashflow = 0.0;
+   CheckDailyLossProtection();
+   Check(!g_dailyLimitHit, "H2: 4.8% loss vs an UNRELIABLE (overstated) baseline does not latch");
+
+   //--- retry throttle (~60 s) then recovery to a reliable baseline
+   g_dayStart = today + 86400;                 // a day with no deals: reconstruction completes = balance
+   g_baseMethod = 2; g_baseEquity = eq * 1.05;
+   g_lastBaselineRetry = now;
+   RetryBaselineIfNeeded(now + 30);
+   Check(g_baseMethod == 2, "H2: no reconstruction retry before 60 s");
+   RetryBaselineIfNeeded(now + BASELINE_RETRY_SECONDS + 1);
+   Check(g_baseMethod == 1 && BaselineReliable(), "H2: reliable baseline after the retry (~60 s)");
+   Check(!g_dailyLimitHit && DailyLossPct() < InpDailyLossLimitPct, "H2: recalculated loss vs reliable baseline is below the limit -> no latch");
+
+   //--- genuine breach on a reliable baseline is enforced immediately
+   g_baseEquity = eq * 1.03; g_baseMethod = 1; g_baseTime = NowServer() + 86400 * 5; g_cashflow = 0.0;
+   CheckDailyLossProtection();
+   Check(g_dailyLimitHit, "H2: genuine 2.9% loss vs a RELIABLE baseline latches at once");
+
+   //--- restart BEFORE recovery: a latch saved with an unreliable baseline is discarded on reload
+   ResetDayState();
+   g_dayStart = today; g_baseEquity = eq * 1.05; g_baseTime = today; g_baseMethod = 2; g_dailyLimitHit = true;
+   SaveDailyState();
+   g_dayStart = 0; g_baseEquity = 0; g_dailyLimitHit = false; g_baseMethod = 0;
+   RefreshDailyState(true, now);
+   Check(!g_dailyLimitHit && !BaselineReliable(), "H2: restart before recovery -> unreliable latch discarded, still unreliable (entries blocked)");
+
+   //--- restart AFTER recovery: a latch saved with a reliable baseline survives
+   ResetDayState();
+   g_dayStart = today; g_baseEquity = eq * 1.03; g_baseTime = today; g_baseMethod = 1; g_dailyLimitHit = true;
+   SaveDailyState();
+   g_dayStart = 0; g_baseEquity = 0; g_dailyLimitHit = false; g_baseMethod = 0;
+   RefreshDailyState(true, now);
+   Check(g_dailyLimitHit && BaselineReliable(), "H2: restart after recovery -> genuine latch restored");
+   ResetDayState();
+  }
+
+//--- 9. H1: forced close during an abnormal reopen spread (rev3)
+void TestReopenDeferral()
+  {
+   string why;
+   datetime t0 = D'2026.11.10 01:00:13';
+   Check(ForcedCloseDecisionOf(true, true, 0, t0, 300, 2.1, 2.5, why) == FC_DEFER, "H1: abnormal spread in reopen window -> defer");
+   Check(ForcedCloseDecisionOf(false, true, t0, t0 + 20, 300, 2.1, 2.5, why) == FC_CLOSE && StringFind(why, "spread back") >= 0,
+         "H1: spread normal again -> close at once");
+   Check(ForcedCloseDecisionOf(true, true, t0, t0 + 300, 300, 2.1, 2.5, why) == FC_CLOSE && StringFind(why, "maximum deferral") >= 0,
+         "H1: maximum delay reached -> close even if spread still abnormal");
+   Check(ForcedCloseDecisionOf(true, true, t0, t0 + 10, 300, 2.5, 2.5, why) == FC_CLOSE && StringFind(why, "backstop") >= 0,
+         "H1: emergency backstop -> close at once");
+   Check(ForcedCloseDecisionOf(true, false, 0, t0, 300, 2.1, 2.5, why) == FC_CLOSE, "H1: abnormal spread OUTSIDE reopen window -> no deferral");
+   Check(ForcedCloseDecisionOf(true, true, 0, t0, 0, 2.1, 2.5, why) == FC_CLOSE, "H1: deferral disabled (0 s) -> close at once");
+   Check(InpMaxCloseDelaySec <= HARD_MAX_CLOSE_DELAY_SEC && InpBackstopLossPct > InpDailyLossLimitPct &&
+         InpBackstopLossPct <= HARD_MAX_BACKSTOP_PCT, "H1: defaults inside hard bounds (delay <= 900 s, limit < backstop <= 3%)");
+   //--- the latch itself is never delayed: decision happens only after DailyLimitActionOf latched
+   Check(DailyLimitActionOf(true, false, 2.0, 2.0) == DL_LATCH, "H1: limit reached -> latched immediately (deferral only affects the close)");
+  }
+
+//--- 10. M1: session/gap-based data integrity (rev3)
+void SetTimes(datetime &a[], const datetime d, const int fromMin, const int toMin, const int holeFrom, const int holeTo)
+  {
+   ArrayResize(a, 0);
+   for(int m = fromMin; m < toMin; m++)
+     {
+      if(m >= holeFrom && m < holeTo)
+         continue;
+      int k = ArraySize(a);
+      ArrayResize(a, k + 1);
+      a[k] = d + m * 60;
+     }
+  }
+
+void Append(datetime &a[], datetime &b[])
+  {
+   int n = ArraySize(a);
+   ArrayResize(a, n + ArraySize(b));
+   for(int i = 0; i < ArraySize(b); i++)
+      a[n + i] = b[i];
+  }
+
+void TestDataGapRule()
+  {
+   datetime tue = D'2025.03.11 00:00', wed = D'2025.03.12 00:00';
+   datetime offF[], offT[];
+   datetime a[], b[];
+   //--- normal break 00:00-01:00: H4 bar 20:00-24:00 and 00:00-04:00 clean
+   SetTimes(a, tue, 60, 1440, -1, -1); SetTimes(b, wed, 60, 1440, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, 0) == 0, "M1: normal daily break is explained");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, wed, wed + 4 * 3600, offF, offT, 0) == 0, "M1: first bar after the break is clean");
+   //--- DST mismatch week: market closes 23:00, reopens EXACTLY at 00:00
+   SetTimes(a, tue, 0, 1380, -1, -1); SetTimes(b, wed, 0, 1380, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, 0) == 0, "M1: DST-shifted break (23:00-00:00) is explained");
+   //--- weekend + holiday early close (Friday 17:45 -> Monday)
+   datetime fri = D'2025.03.14 00:00', mon = D'2025.03.17 00:00';
+   SetTimes(a, fri, 60, 1065, -1, -1); SetTimes(b, mon, 60, 600, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, fri + 16 * 3600, fri + 20 * 3600, offF, offT, 0) == 0, "M1: holiday early close / weekend is explained");
+   //--- thin market: 20-minute holes without ticks
+   SetTimes(a, tue, 60, 1440, 130, 150);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue, tue + 4 * 3600, offF, offT, 0) == 20 * 60, "M1: thin-market 20-min hole measured");
+   Check(20 < VAL_MAX_DATA_GAP_MIN, "M1: a 20-min thin-market hole is below the 30-min threshold (accepted)");
+   //--- genuine missing data: 45 minutes inside the session
+   SetTimes(a, tue, 60, 1440, 600, 645);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 8 * 3600, tue + 12 * 3600, offF, offT, 0) == 45 * 60, "M1: genuine 45-min mid-session gap is UNEXPLAINED");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 12 * 3600, tue + 16 * 3600, offF, offT, 0) == 0, "M1: the gap does not taint a neighbouring bar");
+   //--- the same gap inside a broker non-session interval is explained
+   ArrayResize(offF, 1); ArrayResize(offT, 1); offF[0] = tue + 600 * 60; offT[0] = tue + 645 * 60;
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 8 * 3600, tue + 12 * 3600, offF, offT, 1) == 0, "M1: gap inside the broker's session break is explained");
+   //--- corrupted OHLC is never accepted
+   Check(!ValidOHLC(2000, 1999, 1990, 1995), "M1: corrupted OHLC rejected");
+  }
+
+//--- 11. rev3 low-priority fixes
+void TestRev3Misc()
+  {
+   Check(StringFind(GVName("X"), "ROFTEST.") == 0, "L11: test build uses its own global-variable namespace (cannot touch live state)");
+   string c1 = StringFormat("%s %s B%.2f E%.2f G%d", COMMENT_TAG, "S", 1234567.89, 1200000.12, 2);
+   string c2 = StringFormat("%s %s B%.0f E%.0f G%d", COMMENT_TAG, "S", 1234567.89, 1200000.12, 2);
+   Check(StringLen(c1) > 31 && StringLen(c2) <= 31, "L10: compact comment form fits 31 characters for large budgets");
+   double b, e;
+   Check(ParseRiskComment(c2, b, e) && Near(b, 1234568.0) && Near(e, 1200000.0) && ParseRegimeComment(c2) == 2, "L10: compact comment still parses");
+   Check(ParseRiskComment("ROF3 B B50.00 E49.80 G1", b, e) && Near(b, 50.0), "L10: new short comment parses");
+   Check(NowServer() >= TimeCurrent(), "L5: history queries use the latest server clock");
   }
 
 int OnInit()
   {
+   if(!MQLInfoInteger(MQL_TESTER))
+     {
+      Print("ROF V3 TESTS refused: run this test EA only in the Strategy Tester");
+      return INIT_FAILED;
+     }
    TestCommission();
    TestMinimumLot();
    TestDailyLoss();
@@ -170,6 +332,10 @@ int OnInit()
    TestPartialFill();
    TestNews();
    TestValidation();
+   TestUnreliableBaseline();
+   TestReopenDeferral();
+   TestDataGapRule();
+   TestRev3Misc();
    Print(StringFormat("ROF V3 TESTS: %d passed, %d failed", g_pass, g_fail));
    return INIT_SUCCEEDED;
   }
