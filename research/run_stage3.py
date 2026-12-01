@@ -5,7 +5,7 @@ import rof_data as D, rof_engine as E, rof_strategies as S
 
 T = lambda s: int(np.datetime64(s, "s").astype(np.int64))
 IS_FROM, IS_TO = T("2009-06-01"), T("2018-01-01")
-b5 = D.load_bars("XAU_5m_data.jsonl", 2009)
+b5 = D.load_clean("XAU_5m_data.jsonl", 2009)
 F = S.Frames(b5)
 core = S.strat_donchian(F, N=55, stop_atr=2.0, trail_atr=3.0, tf="h1")
 variants = {

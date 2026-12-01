@@ -6,7 +6,7 @@ import rof_data as D, rof_engine as E, rof_strategies as S
 
 T = lambda s: int(np.datetime64(s, "s").astype(np.int64))
 OOS_FROM, OOS_TO = T("2018-01-01"), T("2025-10-01")
-b5 = D.load_bars("XAU_5m_data.jsonl", 2009)
+b5 = D.load_clean("XAU_5m_data.jsonl", 2009)
 F = S.Frames(b5)
 
 

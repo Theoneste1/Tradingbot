@@ -1,0 +1,4 @@
+Core 01	expert file added: Experts\ROF\tests\ROF_V3_Tests.ex5. 59160 bytes loaded
+Core 01	2026.11.02 00:00:00   ROF V3 TESTS: 58 passed, 0 failed
+Core 01	expert file added: Experts\ROF\tests\ROF_V3_Tests.ex5. 58366 bytes loaded
+Core 01	2026.11.02 00:00:00   ROF V3 TESTS: 58 passed, 0 failed

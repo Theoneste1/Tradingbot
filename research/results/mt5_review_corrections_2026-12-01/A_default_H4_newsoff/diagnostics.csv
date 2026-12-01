@@ -1,0 +1,44 @@
+section,metric,value
+info,generated_server_time,2026.11.27 21:44:59
+info,source,deal history grouped by position id (statistics per complete position)
+info,positions_closed,26
+info,positions_open_excluded,0
+info,reversed_positions_excluded,0
+info,news_filter,DISABLED by input - NO news protection
+info,strategy_configuration,VALIDATED (research default)
+info,commission_input_round_turn_per_lot,0.00
+info,commission_observed_round_turn_per_lot,-0.00
+overall,win_rate_pct,69.23
+overall,profit_factor,3.363
+overall,net_profit,465.79
+overall,gross_profit,662.90
+overall,gross_loss,197.11
+overall,average_win,36.83
+overall,average_loss,-24.64
+overall,expectancy_per_trade,17.91
+overall,average_R,0.455
+overall,trades_with_known_R,26
+overall,max_consecutive_wins,6
+overall,max_consecutive_losses,3
+overall,largest_loss,-47.76
+overall,max_drawdown_closed_trades_money,85.89
+overall,max_drawdown_closed_trades_pct,0.85
+overall,trades_per_week,0.52
+overall,first_entry,2025.01.09 16:00:00
+overall,last_exit,2025.12.26 21:30:00
+risk_exceptions,losses_beyond_planned_loss_x1.05,0
+risk_exceptions,losses_beyond_risk_budget_x1.05,0
+by_regime,STRONG_BULL,trades=24 win_rate=66.7% net=425.53 PF=3.16 avgR=0.453
+by_regime,RANGE,trades=1 win_rate=100.0% net=13.71 PF=n/a avgR=0.320
+by_regime,UNCLEAR,trades=1 win_rate=100.0% net=26.55 PF=n/a avgR=0.659
+by_session,NEWYORK,trades=10 win_rate=70.0% net=74.96 PF=2.17 avgR=0.262
+by_session,LONDON,trades=6 win_rate=50.0% net=-36.28 PF=0.58 avgR=-0.193
+by_session,ASIA,trades=10 win_rate=80.0% net=427.11 PF=10.08 avgR=1.038
+by_direction,BUY,trades=26 win_rate=69.2% net=465.79 PF=3.36 avgR=0.455
+by_exit_reason,EA_CLOSE,trades=12 win_rate=100.0% net=470.20 PF=n/a avgR=0.967
+by_exit_reason,SL_OR_TRAIL,trades=14 win_rate=42.9% net=-4.41 PF=0.98 avgR=0.017
+decisions,signals_recorded,173
+rejections,REJECT: position limit,62
+rejections,REJECT: data integrity,26
+rejections,NOT_OPENED: risk volume below minimum lot (not forced),82
+rejections,REJECT: Friday cut-off,3

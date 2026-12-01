@@ -39,8 +39,20 @@
 #define CLOSE_FAIL_LOG_SECONDS   60      // repeat close-failure log at most this often
 #define TIMER_SECONDS            10      // timer drives protections when no ticks arrive
 #define CASHFLOW_CHECK_SECONDS   60
-#define MIN_GOLD_PRICE           500.0   // plausibility range, USD per troy ounce
-#define MAX_GOLD_PRICE           20000.0
+#define COMPLETE_FRACTION        0.80    // a signal-TF bar is complete with >= 80% of its usual M5 bar count
+#define COMPLETE_LOOKBACK_WEEKS  8       // "usual" = median M5 count of the same weekday/time slot over 8 weeks
+#define NEWS_SANITY_DAYS         7       // calendar counts as verified only if it holds events in the past 7 days
+
+//--- The ONLY configuration with research evidence (docs/V3_REPORT.md, research/rof_strategies.py VALIDATED_V3)
+#define VAL_SIGNAL_TF            PERIOD_H4
+#define VAL_FAST_EMA             50
+#define VAL_SLOW_EMA             200
+#define VAL_DONCHIAN             55
+#define VAL_ATR_PERIOD           14
+#define VAL_STOP_ATR             2.0
+#define VAL_REWARD_RISK          4.0
+#define VAL_TRAIL_ATR            3.0
+#define VAL_MAX_INCOMPLETE       3
 #define COMMENT_TAG              "ROF3"   // V3 entries; V2 positions use another magic and are ignored
 #define VERIFY_WAIT_MS           2000    // live: max wait for a fill / close to be reflected
 #define VERIFY_POLL_MS           100
@@ -72,7 +84,8 @@
 #define REJ_BASELINE       12
 #define REJ_TIMER          13
 #define REJ_NEWS           14
-#define REJ_COUNT          15
+#define REJ_NEWS_NODATA    15
+#define REJ_COUNT          16
 
 //--- Market regime labels (reporting / diagnostics; the entry rule itself is the H4 trend + breakout)
 #define RG_UNCLEAR     0
@@ -106,7 +119,7 @@ input double InpDailyLossLimitPct         = 2.00;     // Daily loss limit, % of 
 input bool   InpCloseOnDailyLimit         = true;     // Close EA positions when daily limit is breached
 input int    InpMaxTradesPerDay           = 3;        // Max EA entries per server day (max 3)
 input double InpMaxLotLimit               = 1.00;     // Max lots per trade (max 1.00)
-input double InpCommissionRoundTurnPerLot = 0.0;      // Commission for OPEN + CLOSE of 1.00 lot, account currency (0 = none)
+input double InpCommissionRoundTurnPerLot = 0.0;      // Broker commission OPEN + CLOSE per 1.00 lot, account ccy (0 = none; verify! see report)
 input ENUM_POSITION_SCOPE InpPositionScope = SCOPE_SYMBOL; // One-position rule applies to
 input bool   InpPersistDailyState         = true;     // Save daily baseline in terminal global variables
 
@@ -128,8 +141,11 @@ input int    InpFridayStaleTickMin        = 10;       // Friday after entry cut-
 
 input group "Symbol"
 input string InpExtraAllowedSymbol        = "";       // Exact extra symbol name to allow (must still pass currency/price checks)
+input double InpMinGoldPrice              = 500.0;    // Plausible gold price range, USD per troy ounce: minimum
+input double InpMaxGoldPrice              = 20000.0;  // ... maximum (outside -> EA refuses to run)
 
-input group "Strategy (H4 trend breakout - defaults are the researched configuration)"
+input group "Strategy (H4 trend breakout - defaults are the ONLY validated configuration)"
+input bool   InpAllowUnvalidatedConfig    = false;    // false: EA refuses any strategy setting that differs from the validated one
 input ENUM_TIMEFRAMES InpSignalTF         = PERIOD_H4; // Signal / trend timeframe
 input int    InpFastEMA                   = 50;       // Trend filter fast EMA
 input int    InpSlowEMA                   = 200;      // Trend filter slow EMA
@@ -141,13 +157,14 @@ input double InpTrailATRMultiplier        = 3.00;     // Chandelier trail = ATR 
 input bool   InpUseBreakEven              = false;    // Break-even (tested: no measurable benefit, off)
 input double InpBreakEvenR                = 1.00;     // Break-even trigger in R
 input int    InpEntryWindowMin            = 15;       // Entry allowed this many minutes after the signal bar closes
+input int    InpMaxIncompleteWindowBars   = 3;        // Max incomplete bars tolerated in the channel window (signal bar must be complete)
 
 input group "News filter (MT5 economic calendar - live terminal only)"
 input bool   InpUseNewsFilter             = true;     // Block new entries around high-impact events
 input string InpNewsCurrencies            = "USD";    // Currencies to watch (comma separated)
 input int    InpNewsMinutesBefore         = 30;       // Block this many minutes before an event
 input int    InpNewsMinutesAfter          = 30;       // ... and after it
-input bool   InpBlockIfCalendarDown       = false;    // Block entries when the calendar cannot be read (live)
+input bool   InpBlockIfCalendarDown       = true;     // Block entries when the calendar cannot be read/verified (also in the Strategy Tester)
 
 input group "Reporting"
 input bool   InpWriteReports              = true;     // Write CSV reports (Common\Files\ROF_V3\...)
@@ -346,6 +363,7 @@ string RejectName(const int code)
       case REJ_BASELINE:       return "daily baseline not reliable";
       case REJ_TIMER:          return "protection timer unavailable";
       case REJ_NEWS:           return "high-impact news window";
+      case REJ_NEWS_NODATA:    return "news calendar not verified";
      }
    return "unknown";
   }
@@ -446,6 +464,110 @@ void AddUnique(ulong &arr[], int &n, const ulong value)
   }
 
 //+------------------------------------------------------------------+
+//| PURE DECISION HELPERS                                            |
+//| No terminal state: used by the EA AND by the test EA             |
+//| (tests/ROF_V3_Tests.mq5), so the tested code is the shipped code. |
+//+------------------------------------------------------------------+
+//--- Planned loss at the stop = price loss (OrderCalcProfit, which EXCLUDES
+//--- commission) + round-turn commission x volume. Commission is added ONCE here.
+double PlannedLossOf(const double priceLoss, const double commRoundTurnPerLot, const double volume)
+  {
+   return MathAbs(priceLoss) + commRoundTurnPerLot * volume;
+  }
+
+//--- Risk-based volume: budget / (price loss per lot + commission per lot), rounded
+//--- DOWN to the step and capped. Returns 0 if below the minimum lot (never forced).
+double RiskVolumeOf(const double budget, const double priceLossPerLot, const double commRoundTurnPerLot,
+                    const double vMin, const double vStep, const double vCap, double &raw)
+  {
+   raw = 0.0;
+   double lossPerLot = MathAbs(priceLossPerLot) + commRoundTurnPerLot;
+   if(budget <= 0.0 || lossPerLot <= 0.0 || vStep <= 0.0 || vMin <= 0.0 || vCap <= 0.0)
+      return 0.0;
+   raw = budget / lossPerLot;
+   double vol = MathFloor(MathMin(raw, vCap) / vStep + 1e-9) * vStep;
+   vol = NormalizeDouble(vol, VolumeDigits(vStep));
+   return (vol < vMin - 1e-12) ? 0.0 : vol;
+  }
+
+//--- Daily loss in % of the cash-flow-adjusted day-start baseline (equity incl. floating)
+double DailyLossPctOf(const double baseEquity, const double cashflow, const double equity)
+  {
+   double adj = baseEquity + cashflow;
+   if(adj <= 0.0)
+      return 0.0;
+   return (adj - equity) / adj * 100.0;
+  }
+
+//--- Planned loss of a partially filled entry, scaled to the filled volume
+double ScaleForFill(const double plannedForRequested, const double filled, const double requested)
+  {
+   if(requested <= 0.0 || filled <= 0.0 || filled >= requested)
+      return plannedForRequested;
+   return plannedForRequested * filled / requested;
+  }
+
+//--- News decision. Returns 0 allow, 1 block (event window), 2 block (calendar not verified),
+//--- 3 allow WITHOUT protection (calendar not verified, blocking disabled by the user).
+#define NEWS_ALLOW        0
+#define NEWS_BLOCK_EVENT  1
+#define NEWS_BLOCK_NODATA 2
+#define NEWS_ALLOW_NODATA 3
+int NewsDecisionOf(const bool enabled, const bool calendarVerified, const bool inEventWindow, const bool blockIfDown)
+  {
+   if(!enabled)
+      return NEWS_ALLOW;
+   if(!calendarVerified)
+      return blockIfDown ? NEWS_BLOCK_NODATA : NEWS_ALLOW_NODATA;
+   return inEventWindow ? NEWS_BLOCK_EVENT : NEWS_ALLOW;
+  }
+
+bool PlausibleGoldPrice(const double price, const double minPx, const double maxPx)
+  {
+   return (price > 0.0 && price >= minPx && price <= maxPx);
+  }
+
+bool ValidOHLC(const double o, const double h, const double l, const double c)
+  {
+   return (o > 0.0 && h > 0.0 && l > 0.0 && c > 0.0 && h >= l && h >= MathMax(o, c) && l <= MathMin(o, c));
+  }
+
+//--- A bar is complete when it holds at least COMPLETE_FRACTION of the usual count for its slot
+bool BarCompleteOf(const int count, const double usualCount)
+  {
+   return (usualCount > 0.0 && count >= COMPLETE_FRACTION * usualCount);
+  }
+
+double MedianOf(double &v[])
+  {
+   int n = ArraySize(v);
+   if(n == 0)
+      return 0.0;
+   double s[];
+   ArrayCopy(s, v);
+   ArraySort(s);
+   return (n % 2 == 1) ? s[n / 2] : 0.5 * (s[n / 2 - 1] + s[n / 2]);
+  }
+
+//--- True only for the configuration that has research evidence
+bool IsValidatedConfig(const ENUM_TIMEFRAMES tf, const int fast, const int slow, const int donchian, const int atrPeriod,
+                       const double stopAtr, const double rr, const double trailAtr, const bool breakEven,
+                       const int maxIncomplete, string &diff)
+  {
+   diff = "";
+   if(tf != VAL_SIGNAL_TF)                       diff += StringFormat("signal TF %s (validated %s); ", EnumToString(tf), EnumToString(VAL_SIGNAL_TF));
+   if(fast != VAL_FAST_EMA || slow != VAL_SLOW_EMA) diff += StringFormat("EMA %d/%d (validated %d/%d); ", fast, slow, VAL_FAST_EMA, VAL_SLOW_EMA);
+   if(donchian != VAL_DONCHIAN)                  diff += StringFormat("Donchian %d (validated %d); ", donchian, VAL_DONCHIAN);
+   if(atrPeriod != VAL_ATR_PERIOD)               diff += StringFormat("ATR %d (validated %d); ", atrPeriod, VAL_ATR_PERIOD);
+   if(MathAbs(stopAtr - VAL_STOP_ATR) > 1e-9)    diff += StringFormat("stop %.2f ATR (validated %.2f); ", stopAtr, VAL_STOP_ATR);
+   if(MathAbs(rr - VAL_REWARD_RISK) > 1e-9)      diff += StringFormat("TP %.2fR (validated %.2f); ", rr, VAL_REWARD_RISK);
+   if(MathAbs(trailAtr - VAL_TRAIL_ATR) > 1e-9)  diff += StringFormat("trail %.2f ATR (validated %.2f); ", trailAtr, VAL_TRAIL_ATR);
+   if(breakEven)                                 diff += "break-even ON (validated OFF); ";
+   if(maxIncomplete != VAL_MAX_INCOMPLETE)       diff += StringFormat("incomplete-window tolerance %d (validated %d); ", maxIncomplete, VAL_MAX_INCOMPLETE);
+   return (diff == "");
+  }
+
+//+------------------------------------------------------------------+
 //| SYMBOL VALIDATION                                                |
 //+------------------------------------------------------------------+
 bool ValidateSymbolStatic(string &why)
@@ -477,6 +599,17 @@ bool ValidateSymbolStatic(string &why)
       return false;
      }
 
+   if(extra != "" && name == extra)
+      Print(StringFormat("[ROF] WARNING: symbol '%s' accepted ONLY because it matches InpExtraAllowedSymbol. It must still pass the currency, calculation-mode, base-currency and price checks.", _Symbol));
+
+   //--- base currency: gold CFDs report XAU (or USD / empty on some servers); anything else is not gold
+   string baseCcy = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_BASE);
+   if(baseCcy != "" && baseCcy != "XAU" && baseCcy != "USD")
+     {
+      why = StringFormat("base currency is '%s'; gold must report XAU (or USD/empty)", baseCcy);
+      return false;
+     }
+
    string profitCcy = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT);
    if(profitCcy != "USD")
      {
@@ -505,11 +638,11 @@ void CheckSymbolPrice()
 
    g_symbolPriceChecked = true;
 
-   if(tk.bid < MIN_GOLD_PRICE || tk.bid > MAX_GOLD_PRICE)
+   if(!PlausibleGoldPrice(tk.bid, InpMinGoldPrice, InpMaxGoldPrice))
      {
       g_symbolBlocked = true;
-      Print(StringFormat("[ROF] SYMBOL CHECK FAILED: %s price %s is outside the plausible gold range %.0f-%.0f USD/oz. The EA will not trade and is being removed.",
-                         _Symbol, Px(tk.bid), MIN_GOLD_PRICE, MAX_GOLD_PRICE));
+      Print(StringFormat("[ROF] SYMBOL CHECK FAILED: %s price %s is outside the plausible gold range %.0f-%.0f USD/oz (InpMinGoldPrice/InpMaxGoldPrice). The EA will not trade and is being removed.",
+                         _Symbol, Px(tk.bid), InpMinGoldPrice, InpMaxGoldPrice));
       ExpertRemove();
       return;
      }
@@ -1570,12 +1703,20 @@ void UpdateCashflow(const bool force, const datetime now)
    if(g_baseTime <= 0 || !HistorySelect(g_baseTime, now + 60))
       return;
 
+   //--- V3 fix: a baseline RECONSTRUCTED to midnight (method 1) excludes every deal from
+   //--- midnight on, so deals AT the baseline time are cash flows. A CAPTURED equity
+   //--- baseline (live capture or fallback) already contains deals up to that moment,
+   //--- so only LATER deals are cash flows (prevents double-counting a same-second deposit).
+   bool inclusive = (g_baseMethod == 1);
    double c = 0.0;
    int n = HistoryDealsTotal();
    for(int i = 0; i < n; i++)
      {
       ulong d = HistoryDealGetTicket(i);
       if(d == 0)
+         continue;
+      datetime dt = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
+      if(!inclusive && dt <= g_baseTime)
          continue;
       long type = HistoryDealGetInteger(d, DEAL_TYPE);
       if(type == DEAL_TYPE_BALANCE || type == DEAL_TYPE_CREDIT ||
@@ -1590,11 +1731,7 @@ void UpdateCashflow(const bool force, const datetime now)
 
 double DailyLossPct()
   {
-   double adjustedBase = g_baseEquity + g_cashflow;
-   if(adjustedBase <= 0.0)
-      return 0.0;
-   double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-   return (adjustedBase - equity) / adjustedBase * 100.0;
+   return DailyLossPctOf(g_baseEquity, g_cashflow, AccountInfoDouble(ACCOUNT_EQUITY));
   }
 
 //--- Called from OnInit, OnTick (TimeCurrent) and OnTimer (TimeTradeServer).
@@ -1656,6 +1793,7 @@ void RefreshDailyState(const bool onInit, const datetime now)
       if(g_baseEquity <= 0.0)
         {
          g_baseEquity = equity;
+         g_baseTime   = now;   // V3 fix: equity NOW already contains today's deposits - only later cash flows may be added
          g_baseMethod = 2;
          note += "reconstruction gave a non-positive value; current equity used for protection only; ";
         }
@@ -1709,6 +1847,8 @@ void RetryBaselineIfNeeded(const datetime now)
      }
    else
      {
+      if(note == "" && base <= 0.0)
+         note = "reconstruction gave a non-positive value (e.g. account funded today)";
       g_baseNote = note;
       Log(ROF_LOG_SIGNALS, "DAY BASELINE still incomplete: " + note);
      }
@@ -1867,7 +2007,8 @@ bool HistoryReady(string &why)
 
    if(sig < needSig) { why = StringFormat("%s bars %d < %d needed for EMA%d warm-up", EnumToString(InpSignalTF), sig, needSig, InpSlowEMA); return false; }
    if(h1 < 300)      { why = StringFormat("H1 bars %d < 300 needed (regime label)", h1); return false; }
-   if(m5 < 50)       { why = StringFormat("M5 bars %d < 50 needed", m5); return false; }
+   int needM5 = (COMPLETE_LOOKBACK_WEEKS + 3) * 5 * 288;   // completeness check looks 8 weeks back from the window
+   if(m5 < needM5)   { why = StringFormat("M5 bars %d < %d needed (bar-completeness check)", m5, needM5); return false; }
 
    if(BarsCalculated(hSigFast) <= 0 || BarsCalculated(hSigSlow) <= 0 || BarsCalculated(hSigATR) <= 0 ||
       BarsCalculated(hH1ADX) <= 0 || BarsCalculated(hH1ATR) <= 0)
@@ -1992,41 +2133,150 @@ int CheckSignal(double &atr, datetime &setupTime, string &detail)
                          EnumToString(InpSignalTF), TimeToString(t1, TIME_DATE | TIME_MINUTES), Px(c1),
                          InpDonchianBars, Px(hh), Px(ll), InpFastEMA, Px(eF), InpSlowEMA, Px(eS),
                          (eF > eS ? "up" : (eF < eS ? "down" : "flat")), Px(atr));
+
+   //--- data integrity is checked only for a would-be signal (cost), once per signal bar
+   if(dir != 0)
+     {
+      string why;
+      if(!SignalDataIntegrity(t1, why))
+        {
+         static datetime reportedBad = 0;
+         if(reportedBad != t1)
+           {
+            reportedBad = t1;
+            Log(ROF_LOG_SIGNALS, StringFormat("SIGNAL %s SUPPRESSED - data integrity: %s | %s", DirName(dir), why, detail));
+            ReportDecision("REJECT", dir, g_regime, "data integrity", why);
+           }
+         detail = "data integrity: " + why;
+         return 0;
+        }
+     }
    return dir;
+  }
+
+//--- M5 bars inside one signal-TF bar, and the usual count for the same weekday/time
+//--- slot (median of the previous COMPLETE_LOOKBACK_WEEKS weeks). usual = 0 means it
+//--- cannot be verified (not enough M5 history) -> treated as NOT complete (fail-closed).
+bool SignalBarCompleteAt(const datetime barTime, const int sec, int &count, double &usual)
+  {
+   count = Bars(_Symbol, PERIOD_M5, barTime, barTime + sec - 1);
+   double hist[];
+   ArrayResize(hist, COMPLETE_LOOKBACK_WEEKS);
+   for(int k = 1; k <= COMPLETE_LOOKBACK_WEEKS; k++)
+     {
+      datetime w = barTime - (datetime)(k * 7 * 86400);
+      hist[k - 1] = (double)Bars(_Symbol, PERIOD_M5, w, w + sec - 1);
+     }
+   usual = MedianOf(hist);
+   return BarCompleteOf(count, usual);
+  }
+
+//--- Signal bar must have valid OHLC and be complete; the channel window may contain at
+//--- most InpMaxIncompleteWindowBars incomplete bars (legitimate short holiday sessions)
+//--- and no invalid OHLC. Result cached per signal bar.
+bool SignalDataIntegrity(const datetime t1, string &why)
+  {
+   static datetime cacheT = 0;
+   static bool     cacheOk = false;
+   static string   cacheWhy = "";
+   if(t1 == cacheT)
+     {
+      why = cacheWhy;
+      return cacheOk;
+     }
+   int  sec = PeriodSeconds(InpSignalTF);
+   bool ok  = true;
+   why = "";
+   int incomplete = 0;
+   for(int shift = 1; shift <= InpDonchianBars + 1 && ok; shift++)
+     {
+      datetime bt = iTime(_Symbol, InpSignalTF, shift);
+      double o = iOpen(_Symbol, InpSignalTF, shift), h = iHigh(_Symbol, InpSignalTF, shift);
+      double l = iLow(_Symbol, InpSignalTF, shift), c = iClose(_Symbol, InpSignalTF, shift);
+      if(bt == 0 || !ValidOHLC(o, h, l, c))
+        {
+         ok = false;
+         why = StringFormat("invalid OHLC on %s bar %s (O=%s H=%s L=%s C=%s)", EnumToString(InpSignalTF),
+                            TimeToString(bt, TIME_DATE | TIME_MINUTES), Px(o), Px(h), Px(l), Px(c));
+         break;
+        }
+      int cnt; double usual;
+      if(!SignalBarCompleteAt(bt, sec, cnt, usual))
+        {
+         if(shift == 1)
+           {
+            ok = false;
+            why = (usual <= 0.0) ? StringFormat("signal bar %s completeness cannot be verified (insufficient M5 history)", TimeToString(bt, TIME_DATE | TIME_MINUTES))
+                                 : StringFormat("signal bar %s incomplete: %d M5 bars vs usual %.0f", TimeToString(bt, TIME_DATE | TIME_MINUTES), cnt, usual);
+           }
+         else
+            incomplete++;
+        }
+     }
+   if(ok && incomplete > InpMaxIncompleteWindowBars)
+     {
+      ok = false;
+      why = StringFormat("%d incomplete bars in the %d-bar channel window (max %d)", incomplete, InpDonchianBars, InpMaxIncompleteWindowBars);
+     }
+   cacheT = t1;
+   cacheOk = ok;
+   cacheWhy = why;
+   return ok;
   }
 
 //+------------------------------------------------------------------+
 //| NEWS FILTER (MT5 economic calendar)                               |
-//| The calendar is NOT available in the Strategy Tester: there the   |
-//| filter is reported as inactive. Live, if the calendar cannot be   |
-//| read, the filter is reported as NOT FUNCTIONING (entries blocked  |
-//| only if InpBlockIfCalendarDown = true). Event times are server    |
-//| time. Only HIGH-importance events of the listed currencies count. |
+//| The calendar is VERIFIED only when:                               |
+//|   * CalendarValueHistory succeeds for every listed currency, and  |
+//|   * each currency has at least one event (any importance) in the  |
+//|     past NEWS_SANITY_DAYS days (an empty / unsynchronised calendar|
+//|     is not accepted as "no news"), and                            |
+//|   * the last successful refresh is not older than 2 x refresh.    |
+//| Not verified + InpBlockIfCalendarDown = true (DEFAULT): no new    |
+//| entries. The Strategy Tester has no calendar, so with the news    |
+//| filter enabled the tester blocks all entries; backtests must set  |
+//| InpUseNewsFilter = false and are then reported as having NO news  |
+//| protection. Event times are server time; HIGH importance only.    |
 //+------------------------------------------------------------------+
+datetime g_newsLastOk = 0;
+string   g_newsWhy    = "not checked yet";
+
 void RefreshNews()
   {
    if(!InpUseNewsFilter)
       return;
    if(MQLInfoInteger(MQL_TESTER))
      {
+      g_newsAvailable = false;
+      g_newsWhy = "economic calendar is not available in the Strategy Tester";
       if(!g_newsStateLogged)
         {
-         Log(ROF_LOG_TRADES, "NEWS FILTER INACTIVE: the economic calendar is not available in the Strategy Tester. Backtests run WITHOUT a news filter.");
+         Log(ROF_LOG_TRADES, StringFormat("NEWS FILTER NOT VERIFIED: %s - %s", g_newsWhy,
+                                          (InpBlockIfCalendarDown ? "ALL ENTRIES BLOCKED (set InpUseNewsFilter=false for backtests; results then have NO news protection)"
+                                                                  : "entries allowed WITHOUT news protection")));
          g_newsStateLogged = true;
         }
-      g_newsAvailable = false;
       return;
      }
    datetime now = TimeTradeServer();
    if(g_newsLastRefresh != 0 && now - g_newsLastRefresh < NEWS_REFRESH_SECONDS)
+     {
+      //--- stale cache check: a successful refresh must be recent
+      if(g_newsAvailable && now - g_newsLastOk > 2 * NEWS_REFRESH_SECONDS)
+        {
+         g_newsAvailable = false;
+         g_newsWhy = "calendar data is stale (no successful refresh recently)";
+        }
       return;
+     }
    g_newsLastRefresh = now;
 
    ArrayResize(g_newsTimes, 0);
    ArrayResize(g_newsNames, 0);
    string ccys[];
    int nc = StringSplit(InpNewsCurrencies, ',', ccys);
-   bool anyOk = false;
+   bool   allOk  = (nc > 0);
+   string why    = (nc > 0 ? "" : "no currencies configured");
    for(int c = 0; c < nc; c++)
      {
       string ccy = ccys[c];
@@ -2034,19 +2284,39 @@ void RefreshNews()
       StringTrimRight(ccy);
       if(ccy == "")
          continue;
+
+      MqlCalendarValue past[];
+      ResetLastError();
+      if(!CalendarValueHistory(past, now - NEWS_SANITY_DAYS * 86400, now, NULL, ccy))
+        {
+         allOk = false;
+         why += StringFormat("%s calendar read failed (error %d); ", ccy, GetLastError());
+         continue;
+        }
+      if(ArraySize(past) == 0)
+        {
+         allOk = false;
+         why += StringFormat("%s calendar has no events in the past %d days (not synchronised?); ", ccy, NEWS_SANITY_DAYS);
+         continue;
+        }
+
       MqlCalendarValue vals[];
       ResetLastError();
       if(!CalendarValueHistory(vals, now - 6 * 3600, now + 24 * 3600, NULL, ccy))
         {
-         Log(ROF_LOG_TRADES, StringFormat("NEWS FILTER: calendar read for %s failed, error %d", ccy, GetLastError()));
+         allOk = false;
+         why += StringFormat("%s upcoming-events read failed (error %d); ", ccy, GetLastError());
          continue;
         }
-      anyOk = true;
       for(int i = 0; i < ArraySize(vals); i++)
         {
          MqlCalendarEvent ev;
          if(!CalendarEventById(vals[i].event_id, ev))
+           {
+            allOk = false;
+            why += StringFormat("%s event %I64u details unavailable; ", ccy, vals[i].event_id);
             continue;
+           }
          if(ev.importance != CALENDAR_IMPORTANCE_HIGH)
             continue;
          int k = ArraySize(g_newsTimes);
@@ -2056,37 +2326,49 @@ void RefreshNews()
          g_newsNames[k] = ccy + " " + ev.name;
         }
      }
-   if(anyOk != g_newsAvailable || !g_newsStateLogged)
+   if(allOk)
+      g_newsLastOk = now;
+   bool changed = (allOk != g_newsAvailable) || !g_newsStateLogged;
+   g_newsAvailable = allOk;
+   g_newsWhy = allOk ? "" : why;
+   if(changed)
      {
-      Log(ROF_LOG_TRADES, anyOk ? StringFormat("NEWS FILTER ACTIVE: %d high-impact event(s) in the next 24 h for %s", ArraySize(g_newsTimes), InpNewsCurrencies)
-                                : StringFormat("NEWS FILTER NOT FUNCTIONING: economic calendar unavailable - entries %s", (InpBlockIfCalendarDown ? "BLOCKED" : "NOT protected from news")));
+      Log(ROF_LOG_TRADES, allOk ? StringFormat("NEWS FILTER VERIFIED: %d high-impact event(s) in the next 24 h for %s", ArraySize(g_newsTimes), InpNewsCurrencies)
+                                : StringFormat("NEWS FILTER NOT VERIFIED: %s- new entries %s", why,
+                                               (InpBlockIfCalendarDown ? "BLOCKED" : "ALLOWED WITHOUT news protection")));
       g_newsStateLogged = true;
      }
-   g_newsAvailable = anyOk;
   }
 
 //--- true if a new entry must be blocked because of news (detail explains)
 bool NewsBlocks(string &detail)
   {
-   if(!InpUseNewsFilter || MQLInfoInteger(MQL_TESTER))
+   if(!InpUseNewsFilter)
       return false;
    RefreshNews();
-   if(!g_newsAvailable)
-     {
-      detail = "economic calendar unavailable (news filter not functioning)";
-      return InpBlockIfCalendarDown;
-     }
+   bool inWindow = false;
    datetime now = TimeTradeServer();
-   for(int i = 0; i < ArraySize(g_newsTimes); i++)
-     {
-      if(now >= g_newsTimes[i] - InpNewsMinutesBefore * 60 && now <= g_newsTimes[i] + InpNewsMinutesAfter * 60)
-        {
-         detail = StringFormat("high-impact event '%s' at %s (window -%d/+%d min)", g_newsNames[i],
-                               TimeToString(g_newsTimes[i], TIME_DATE | TIME_MINUTES), InpNewsMinutesBefore, InpNewsMinutesAfter);
-         return true;
-        }
-     }
-   return false;
+   if(g_newsAvailable)
+      for(int i = 0; i < ArraySize(g_newsTimes) && !inWindow; i++)
+         if(now >= g_newsTimes[i] - InpNewsMinutesBefore * 60 && now <= g_newsTimes[i] + InpNewsMinutesAfter * 60)
+           {
+            inWindow = true;
+            detail = StringFormat("high-impact event '%s' at %s (window -%d/+%d min)", g_newsNames[i],
+                                  TimeToString(g_newsTimes[i], TIME_DATE | TIME_MINUTES), InpNewsMinutesBefore, InpNewsMinutesAfter);
+           }
+   int d = NewsDecisionOf(InpUseNewsFilter, g_newsAvailable, inWindow, InpBlockIfCalendarDown);
+   if(d == NEWS_BLOCK_NODATA)
+      detail = "news protection enabled but calendar NOT VERIFIED: " + g_newsWhy;
+   return (d == NEWS_BLOCK_EVENT || d == NEWS_BLOCK_NODATA);
+  }
+
+string NewsStatusText()
+  {
+   if(!InpUseNewsFilter)
+      return "DISABLED by input - NO news protection";
+   if(g_newsAvailable)
+      return "verified (MT5 calendar)";
+   return StringFormat("NOT VERIFIED (%s) - entries %s", g_newsWhy, (InpBlockIfCalendarDown ? "blocked" : "allowed WITHOUT protection"));
   }
 
 //+------------------------------------------------------------------+
@@ -2282,7 +2564,7 @@ int EntryGuards(const double atr, const datetime setupTime, string &detail)
      }
 
    if(NewsBlocks(detail))
-      return REJ_NEWS;
+      return (StringFind(detail, "NOT VERIFIED") >= 0) ? REJ_NEWS_NODATA : REJ_NEWS;
 
    int entries = CountTodayEntries();
    if(entries >= InpMaxTradesPerDay)
@@ -2367,11 +2649,10 @@ double CalculateVolume(const ENUM_ORDER_TYPE type, const double entry, const dou
      }
 
    double cap = MathMin(MathMin(vMax, InpMaxLotLimit), HARD_MAX_LOTS);
-   double raw = riskCash / lossPerLot;
-   double vol = MathFloor(MathMin(raw, cap) / vStep + 1e-9) * vStep;
-   vol = NormalizeDouble(vol, VolumeDigits(vStep));
+   double raw = 0.0;
+   double vol = RiskVolumeOf(riskCash, priceLossOneLot, InpCommissionRoundTurnPerLot, vMin, vStep, cap, raw);
 
-   if(vol < vMin)
+   if(vol <= 0.0)
      {
       why = StringFormat("risk-based volume %.4f is below broker minimum %.2f (risk budget %.2f, loss per lot %.2f incl. commission %.2f) - minimum lot is NOT forced",
                          raw, vMin, riskCash, lossPerLot, InpCommissionRoundTurnPerLot);
@@ -2385,7 +2666,7 @@ double CalculateVolume(const ENUM_ORDER_TYPE type, const double entry, const dou
       return 0.0;
      }
 
-   expectedLoss = MathAbs(priceLossVol) + InpCommissionRoundTurnPerLot * vol;
+   expectedLoss = PlannedLossOf(priceLossVol, InpCommissionRoundTurnPerLot, vol);
    if(expectedLoss > riskCash + 0.01)
      {
       why = StringFormat("expected loss %.2f exceeds risk budget %.2f", expectedLoss, riskCash);
@@ -2404,7 +2685,7 @@ double LossAtStop(const ENUM_ORDER_TYPE type, const double volume, const double 
    if(sl <= 0.0 || !OrderCalcProfit(type, _Symbol, volume, openPrice, sl, p))
       return -1.0;
    double priceLoss = (p < 0.0) ? -p : 0.0;
-   return priceLoss + InpCommissionRoundTurnPerLot * volume;
+   return PlannedLossOf(priceLoss, InpCommissionRoundTurnPerLot, volume);
   }
 
 //+------------------------------------------------------------------+
@@ -2869,7 +3150,7 @@ bool OpenTrade(const int dir, const double atr, const datetime setupTime, const 
          ReportDecision("ENTRY", dir, regime, "",
                         StringFormat("position %I64u %.2f lots req %s SL %s TP %s risk %.2f planned %.2f spread %.0f pts",
                                      posId, filled, Px(entry), Px(sl), Px(tp), riskCash, expectedLoss, spreadPoints));
-         SaveRiskRecord(posId, riskCash, expectedLoss * filled / vol, stopDist, false);
+         SaveRiskRecord(posId, riskCash, ScaleForFill(expectedLoss, filled, vol), stopDist, false);
          ProtectPosition(posId, riskCash, entry, stopDist, true);
          TrackOpenPosition();
          return true;
@@ -3070,9 +3351,8 @@ bool BuildPositionRecord(const ulong posId, PositionRecord &r)
    if(ParseRiskComment(entryComment, b, e) ||
       (orderSelected && ParseRiskComment(HistoryOrderGetString(entryOrder, ORDER_COMMENT), b, e)))
      {
-      double scale = (r.volRequested > 0.0 && r.volIn > 0.0 && r.volIn < r.volRequested) ? r.volIn / r.volRequested : 1.0;
       r.budget   = b;
-      r.expected = e * scale;
+      r.expected = ScaleForFill(e, r.volIn, r.volRequested);
       r.riskFromComment = true;
      }
    else if(orderSelected && r.volIn > 0.0)
@@ -3419,6 +3699,7 @@ void GenerateReports()
    string body = "";
    Agg dayA[], weekA[], monA[], regA[], sesA[], dirA[], exitA[];
    double gp = 0, gl = 0, net = 0, sumR = 0, worst = 0, peak = 0, cum = 0, maxDD = 0, sumWin = 0, sumLoss = 0;
+   double sumComm = 0, sumVol = 0;   // observed commission (deal history) vs InpCommissionRoundTurnPerLot
    int    wins = 0, losses = 0, nR = 0, cw = 0, cl = 0, maxCW = 0, maxCL = 0, overPlan = 0, overBudget = 0;
    double startBal = (nr > 0) ? BalanceAtTime(recs[0].openTime) : 0.0;
    double peakEq = startBal, maxDDPct = 0.0;
@@ -3443,6 +3724,8 @@ void GenerateReports()
                            (hasR ? DoubleToString(R, 3) : ""), exitCode, reg, ses, r.inDeals, r.outDeals,
                            (r.riskFromComment ? "recorded" : (hasR ? "estimated_from_order_sl" : "unknown")));
 
+      sumComm += r.commission;
+      sumVol  += r.volIn;
       net += r.net;
       if(r.net > 0.0) { wins++; gp += r.net; sumWin += r.net; cw++; cl = 0; }
       else            { losses++; gl += -r.net; sumLoss += r.net; cl++; cw = 0; }
@@ -3487,7 +3770,13 @@ void GenerateReports()
    d += StringFormat("info,generated_server_time,%s\r\n", TS(TimeCurrent()));
    d += "info,source,deal history grouped by position id (statistics per complete position)\r\n";
    d += StringFormat("info,positions_closed,%d\r\ninfo,positions_open_excluded,%d\r\ninfo,reversed_positions_excluded,%d\r\n", nr, openCount, reversedCount);
-   d += StringFormat("info,news_filter,%s\r\n", (!InpUseNewsFilter ? "disabled by input" : (MQLInfoInteger(MQL_TESTER) ? "INACTIVE in Strategy Tester (no calendar)" : (g_newsAvailable ? "active" : "NOT FUNCTIONING (calendar unavailable)"))));
+   d += StringFormat("info,news_filter,%s\r\n", CsvText(NewsStatusText()));
+   string cfgDiff;
+   bool cfgOk = IsValidatedConfig(InpSignalTF, InpFastEMA, InpSlowEMA, InpDonchianBars, InpATRPeriod, InpStopATRMultiplier,
+                                  InpRewardRisk, InpTrailATRMultiplier, InpUseBreakEven, InpMaxIncompleteWindowBars, cfgDiff);
+   d += StringFormat("info,strategy_configuration,%s\r\n", (cfgOk ? "VALIDATED (research default)" : CsvText("UNVALIDATED: " + cfgDiff)));
+   d += StringFormat("info,commission_input_round_turn_per_lot,%s\r\n", D2(InpCommissionRoundTurnPerLot));
+   d += StringFormat("info,commission_observed_round_turn_per_lot,%s\r\n", (sumVol > 0.0 ? D2(-sumComm / sumVol) : "n/a (no closed trades)"));
    if(nr > 0)
      {
       d += StringFormat("overall,win_rate_pct,%.2f\r\n", 100.0 * wins / nr);
@@ -3513,9 +3802,29 @@ void GenerateReports()
    CsvWriteAll("diagnostics.csv", "section,metric,value", d);
   }
 
+//--- Compare the commission the broker ACTUALLY charged (deal history, open + close)
+//--- with InpCommissionRoundTurnPerLot. The EA never changes the input itself: a
+//--- mismatch is reported so the user can enter the broker's real value.
+void CheckObservedCommission(const PositionRecord &r)
+  {
+   if(r.volIn <= 0.0)
+      return;
+   double observed = -r.commission / r.volIn;        // round turn per 1.00 lot (deal commission is negative)
+   double feePerLot = -r.fee / r.volIn;
+   double tol = MathMax(0.10, 0.10 * MathMax(observed, InpCommissionRoundTurnPerLot));
+   if(MathAbs(observed - InpCommissionRoundTurnPerLot) > tol)
+      Log(ROF_LOG_TRADES, StringFormat("COMMISSION MISMATCH on position #%I64u: broker charged %.2f per 1.00 lot round turn, InpCommissionRoundTurnPerLot = %.2f. Planned risk %s the real cost - set the input to the broker's value.",
+                                       r.id, observed, InpCommissionRoundTurnPerLot,
+                                       (observed > InpCommissionRoundTurnPerLot ? "UNDERSTATES" : "overstates")));
+   if(feePerLot > 0.005)
+      Log(ROF_LOG_TRADES, StringFormat("NOTE: broker also charged fees of %.2f per lot on position #%I64u (DEAL_FEE). Fees are NOT part of InpCommissionRoundTurnPerLot.",
+                                       feePerLot, r.id));
+  }
+
 //+------------------------------------------------------------------+
 //| TRADE EVENTS                                                     |
 //+------------------------------------------------------------------+
+#ifndef ROF_TEST_BUILD   // event handlers are excluded from the test build (tests/ROF_V3_Tests.mq5)
 void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
                         const MqlTradeResult &result)
@@ -3623,8 +3932,11 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                                     -DailyLossPct()));
    DeleteRiskRecord(posId);
    g_pendingCloseReason = "";
+   CheckObservedCommission(r);
    GenerateReports();   // history-based: trades.csv and summaries rebuilt after every close
   }
+
+#endif // ROF_TEST_BUILD
 
 //+------------------------------------------------------------------+
 //| SESSION SUMMARY                                                  |
@@ -3653,6 +3965,7 @@ void PrintSessionSummary()
    Print("[ROF] ========================================================");
   }
 
+#ifndef ROF_TEST_BUILD   // event handlers are excluded from the test build (tests/ROF_V3_Tests.mq5)
 //+------------------------------------------------------------------+
 //| Expert initialisation                                            |
 //+------------------------------------------------------------------+
@@ -3692,12 +4005,30 @@ int OnInit()
       err = "entry window must be at least 5 minutes and at most one signal bar";
    else if(InpNewsMinutesBefore < 0 || InpNewsMinutesAfter < 0)
       err = "news window minutes cannot be negative";
+   else if(InpMinGoldPrice <= 0.0 || InpMaxGoldPrice <= InpMinGoldPrice)
+      err = "gold price range must satisfy 0 < InpMinGoldPrice < InpMaxGoldPrice";
+   else if(InpMaxIncompleteWindowBars < 0 || InpMaxIncompleteWindowBars > InpDonchianBars)
+      err = "InpMaxIncompleteWindowBars must be 0..InpDonchianBars";
 
    if(err != "")
      {
       Print("[ROF] INIT FAILED: ", err);
       return INIT_PARAMETERS_INCORRECT;
      }
+
+   //--- Only the researched configuration may run unless the user explicitly opts in.
+   string cfgDiff;
+   bool cfgValidated = IsValidatedConfig(InpSignalTF, InpFastEMA, InpSlowEMA, InpDonchianBars, InpATRPeriod,
+                                         InpStopATRMultiplier, InpRewardRisk, InpTrailATRMultiplier,
+                                         InpUseBreakEven, InpMaxIncompleteWindowBars, cfgDiff);
+   if(!cfgValidated && !InpAllowUnvalidatedConfig)
+     {
+      Print("[ROF] INIT FAILED: UNVALIDATED strategy configuration: ", cfgDiff,
+            "Only the researched H4 configuration has evidence. To run anything else (research / testing only) set InpAllowUnvalidatedConfig = true.");
+      return INIT_PARAMETERS_INCORRECT;
+     }
+   if(!cfgValidated)
+      Print("[ROF] *** WARNING: UNVALIDATED CONFIGURATION (", cfgDiff, ") - NO research evidence supports these settings. Results must not be presented as validated. ***");
 
    string symWhy = "";
    if(!ValidateSymbolStatic(symWhy))
@@ -3785,6 +4116,12 @@ int OnInit()
                       (g_timerOk ? "running" : "FAILED")));
    Print(StringFormat("[ROF] Commission in sizing: %.2f per 1.00 lot ROUND TURN (open + close). OrderCalcProfit excludes commission, so it is counted once. Swap is NOT included in planned risk.",
                       InpCommissionRoundTurnPerLot));
+   if(InpCommissionRoundTurnPerLot == 0.0)
+      Print("[ROF] WARNING: InpCommissionRoundTurnPerLot = 0 - planned risk assumes NO commission. Confirm with the broker; every closed trade is checked against the commission actually charged (COMMISSION MISMATCH warning).");
+   Print("[ROF] Strategy configuration: ", (cfgValidated ? "VALIDATED (research default)" : "UNVALIDATED - research/testing only"));
+   Print(StringFormat("[ROF] Gold price plausibility range: %.0f - %.0f USD/oz | base currency %s, profit currency %s, contract size %.2f",
+                      InpMinGoldPrice, InpMaxGoldPrice, SymbolInfoString(_Symbol, SYMBOL_CURRENCY_BASE),
+                      SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT), SymbolInfoDouble(_Symbol, SYMBOL_TRADE_CONTRACT_SIZE)));
    Print(StringFormat("[ROF] Entries %02d:00-%02d:00 server | Friday protection=%s: last entry %s, close %s (configured %02d:%02d, broker Friday session end %s, buffer %d min), stale-tick close after %d min",
                       InpEntryStartHour, InpEntryEndHour, YN(InpFridayProtection),
                       MinToText(FridayEntryCutoffMin()), MinToText(g_fridayCloseMin),
@@ -3793,6 +4130,7 @@ int OnInit()
    if(!InpCloseOnDailyLimit)
       Print("[ROF] WARNING: InpCloseOnDailyLimit=false - after the daily limit is hit, new entries are blocked but an open EA position is NOT closed (it remains limited by its stop loss).");
    RefreshNews();
+   Print("[ROF] News protection: ", NewsStatusText());
    Print("[ROF] Weekend protection reduces but cannot guarantee zero weekend exposure (no ticks, early close or rejected close requests).");
    Print("[ROF] The 0.5% risk is a PLANNED figure at the stop price; gaps and slippage can exceed it (reported as risk exceptions).");
    Print("[ROF] Research and demo testing only. Backtest evidence is weak; no profitability is guaranteed.");
@@ -3953,3 +4291,4 @@ void OnTick()
      }
   }
 //+------------------------------------------------------------------+
+#endif // ROF_TEST_BUILD

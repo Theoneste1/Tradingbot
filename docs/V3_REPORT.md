@@ -1,8 +1,166 @@
 # ROF Gold Trader V3: audit, research, implementation and validation report
 
-Date: 2026-12-01 · Branch: `develop` · Source: [ROF_Gold_Trader_V3.mq5](../ROF_Gold_Trader_V3.mq5)
+Date: 2026-12-01 · Revision 2 (independent-review corrections) · Branch: `develop` · Source: [ROF_Gold_Trader_V3.mq5](../ROF_Gold_Trader_V3.mq5) · Tests: [tests/ROF_V3_Tests.mq5](../tests/ROF_V3_Tests.mq5), [research/tests/](../research/tests)
 
 **Bottom line.** V2.05 has no trading edge: it loses about 0.18R per trade after costs over more than 8,000 simulated trades. V3 replaces its strategy with an H4 trend-breakout system. That system was the most robust of the five families tested, but the evidence for it is **weak** (t ≈ 1.7, chosen after an out-of-sample look). V3 compiles cleanly and runs correctly in MT5. **Recommendation: requires correction before it can be relied on; at most, run it for further demo testing.** See section 10.
+
+The review corrections did not change any hard limit (0.5% risk per trade, 2% daily loss, 3 entries a day, 1.00 lot). They did not redesign the strategy or remove any safety feature.
+
+---
+
+## 0. Review corrections (revision 2)
+
+Every item below was verified with real tools: the MetaEditor compiler, the MT5 Strategy Tester and Python `unittest`. Evidence files are in [research/results/mt5_review_corrections_2026-12-01/](../research/results/mt5_review_corrections_2026-12-01).
+
+### 1. Daily risk simulation
+
+**Before:** the Python engine stopped trading for the day only on *realised* losses of 4R or more. The EA measures equity *including floating P/L* against a day-start baseline that also includes floating P/L.
+
+**Change:** [rof_engine.py](../research/rof_engine.py) now tracks account equity in money.
+- The day baseline is equity plus the open position's floating P/L, marked at the first bar of the server day.
+- The floating loss is checked against each bar's worst price.
+- When the loss reaches 2% of the baseline, the engine closes the position at that equity level (or at the bar open if price gapped through it) and blocks entries until the next server day. This matches the EA's latched limit with `InpCloseOnDailyLimit` set to true.
+- The order of entry checks now matches the EA's `EntryGuards`: daily loss first, then the 3-entry count. A unit test caught that the two had been in the opposite order.
+
+**Result:** on the validated H4 configuration, the 2% limit triggered **0 times** in 2009–2025. With one position risking 0.5%, a 2% daily loss needs a large gap or a large floating gain given back. The expectancy conclusions are unchanged.
+
+**Remaining differences between the engine and MT5:**
+- The engine checks prices once per M5 bar; MT5 checks every tick.
+- The engine models spread; MT5 uses recorded spread.
+- The engine does not simulate deposits, withdrawals, swap, margin, partial fills or requotes.
+- The engine enters on the first M5 bar after the signal; the EA allows a 15-minute window.
+- The engine measures bar completeness against the median for the same slot over the whole dataset; the EA uses the previous 8 weeks.
+
+### 2. Tested timeframe
+
+**Change:** H4 is the default and the protected configuration. The validated settings are defined as constants in the EA (`VAL_*`) and in research (`VALIDATED_V3` with `v3_validated()`):
+
+| Setting | Validated value |
+|---|---|
+| Signal timeframe | H4 |
+| Trend filter | EMA 50/200 |
+| Donchian channel | 55 bars |
+| ATR period | 14 |
+| Stop | 2 × ATR |
+| Take profit | 4R |
+| Trailing stop | 3 × ATR |
+| Break-even | off |
+| Incomplete bars tolerated in the channel window | 3 |
+
+**Protection:**
+- **Any other setting makes `OnInit` fail** with `INIT_PARAMETERS_INCORRECT`, unless `InpAllowUnvalidatedConfig` is set to true.
+- When it is true, the EA prints an UNVALIDATED warning, and `diagnostics.csv` records `strategy_configuration,UNVALIDATED: <differences>`. Integration run C shows this working.
+- A unit test confirms that the EA's input defaults equal the validated configuration.
+
+**Evidence required before the timeframe (or any validated parameter) changes:**
+1. A pre-registered hypothesis and parameter grid, written down *before* any results are seen.
+2. An in-sample test plus an untouched out-of-sample test, using the research engine on validated data.
+3. At least 300 out-of-sample trades, with positive expectancy under the **stress** cost model and t ≥ 2.
+4. A walk-forward test in which the new setting is chosen by the procedure itself, not picked by hand.
+5. An MT5 Strategy Tester run on real ticks.
+6. A forward demo test of at least 100 trades.
+
+Until all six exist, the setting may only run with `InpAllowUnvalidatedConfig` set to true and must not be described as validated. The H1 variant already **failed** step 2 (−0.065R out-of-sample).
+
+### 3. Commission
+
+- **Configurable, no invented value:** `InpCommissionRoundTurnPerLot` stays configurable and defaults to 0.
+- **Counted once:** commission is added in a single function, `PlannedLossOf()`. Position sizing goes through `RiskVolumeOf()`, which divides the budget by (price loss per lot + commission per lot). Both functions are unit-tested.
+- **Zero warning:** if the value is 0, the EA prints a warning at start-up.
+- **Mismatch check:** after every closed position, the EA compares the commission the broker *actually charged* (from deal history) with the input. If they differ by more than about 10%, it logs a `COMMISSION MISMATCH` warning. The EA never changes the input itself.
+- **Reported:** `diagnostics.csv` shows both the input value and the observed value. Broker fees (`DEAL_FEE`) are reported separately.
+
+**How to enter OneRoyal's commission:**
+1. Find the commission in the OneRoyal account specification or the MT5 contract specification, or open one 0.01-lot trade on the demo and read the commission column in the History tab.
+2. If the commission is shown **per side**, multiply it by 2.
+3. If it applies to a 0.01-lot trade, divide by 0.01. The result is the round-turn commission per 1.00 lot.
+4. Enter it as a positive number in the account currency. Example: $3.50 per side per lot → 7.00.
+5. After the first closed trade, check the log for `COMMISSION MISMATCH`, and check `commission_observed_round_turn_per_lot` in `diagnostics.csv`.
+
+### 4. News protection
+
+**Changes:**
+- **Default is now conservative:** `InpBlockIfCalendarDown` is now **true** by default.
+- **What counts as verified:** the calendar is verified only if all of these hold:
+  - the calendar read succeeds for every listed currency;
+  - every currency has at least one event of any importance in the past 7 days, so an empty or unsynchronised calendar isn't taken to mean "no news";
+  - the last successful refresh is no older than 30 minutes.
+- **When not verified:** new entries are blocked. The rejection is recorded with its own reason, `news calendar not verified`, separate from `high-impact news window`.
+- **Status reporting:** the start-up log and `diagnostics.csv` report the status as one of:
+  - `verified`;
+  - `NOT VERIFIED (...) - entries blocked`;
+  - `NOT VERIFIED (...) - entries allowed WITHOUT protection` (only if the user disables blocking);
+  - `DISABLED by input - NO news protection`.
+
+  The EA never reports the filter as working without verified data.
+- **Strategy Tester:** the tester has no calendar, so with default inputs **every entry is blocked** (integration run B: 0 trades, 45 rejections). Backtests must set `InpUseNewsFilter` to false, and their reports then say "NO news protection".
+
+### 5. Historical data integrity
+
+**Research ([rof_data.py](../research/rof_data.py)):**
+- `validate_bars()` removes rows with non-positive or non-finite prices, inconsistent OHLC, timestamps off the 5-minute grid, and duplicates. Each removal is counted, and conflicting duplicates are counted separately.
+- It flags in-session gaps and price jumps larger than 5%.
+- **Result on the research data:** 0 bad prices, 0 bad OHLC rows, 0 off-grid timestamps, 0 duplicates. It found **1,095 in-session gaps, totalling 9,139 missing M5 bars** (largest: 2025-07-03 03:00 to 12:10) and flagged 2 price jumps.
+
+**Resampled bars:**
+- Every resampled bar now carries its M5 count `n` and a `complete` flag. A bar is complete if it has at least 80% of the median M5 count for the same weekday and time slot, which allows for the daily break and the Friday early close.
+- About 17–28 H4 bars a year are incomplete from 2013 onward, and more in 2009–2012 (up to 254).
+- **Signal rule** (fixed before results were seen): the signal bar must be complete, and at most 3 of the 55 channel bars may be incomplete, to allow for holiday sessions.
+- For transparency, the other possible rules are shown in [stage7](../research/results/stage7_data_integrity.txt): requiring zero incomplete bars gives 242 trades and +0.101R; requiring only the signal bar to be complete gives 425 trades and +0.103R.
+
+**EA:** `SignalDataIntegrity()` rejects a would-be signal if:
+- any bar in the signal or channel window has invalid OHLC;
+- the signal bar has fewer than 80% of the usual M5 count for its slot (median of the previous 8 weeks), or that count can't be determined because M5 history is too short (fail-closed);
+- more than 3 channel bars are incomplete.
+
+These rejections appear in `decisions.csv` and `diagnostics.csv` as `data integrity`. Run A rejected 26 signals this way.
+
+**Known false positive:** in the weeks when US and EU daylight-saving changes don't line up, the broker's daily break moves by an hour. A legitimate H4 bar can then have 36 M5 bars instead of 48, and gets rejected. This only removes trades; it never adds risk. It is documented as unresolved.
+
+**Data source and limitations:** see section 2. The data is third-party M5 bars of unverified origin, with no spread column and an incomplete 2025.
+
+### 6. Gold price validation
+
+- **Configurable range:** the fixed $500–$20,000 range is now set by the inputs `InpMinGoldPrice` and `InpMaxGoldPrice`, with the same defaults. Init requires 0 < min < max.
+- **Why a range is needed:** it catches symbols that pass the name check but aren't spot gold in USD per troy ounce, such as gold quoted per gram (about $128 at current prices) or a mis-scaled contract. A price outside the range stops the EA, logs `SYMBOL CHECK FAILED`, and removes the EA from the chart. It is never silent.
+- **Base currency:** the symbol's base currency must be XAU (or USD or empty, which some servers use for gold CFDs). Anything else is rejected at init.
+- **Override warning:** using `InpExtraAllowedSymbol` logs an explicit WARNING, and the symbol must still pass the currency, calculation-mode, base-currency and price checks.
+- **Start-up log:** prints the range, base and profit currencies, and the contract size.
+
+### 7. Reports and tests
+
+- **Reports:** all existing CSV reports are preserved. `diagnostics.csv` gains the news status, the configuration status, and the input and observed commission.
+- **Python tests** ([research/tests/test_research.py](../research/tests/test_research.py)): **12 tests, all passing.** They cover:
+  - commission counted once (SL = −1.000R exactly; TP net of commission; sizing);
+  - the minimum-lot rejection, rounding down and the 1.00-lot cap;
+  - the daily limit with a floating gain given back (exact close at +$290 on a $10,500 baseline);
+  - entries blocked after the limit until the next day;
+  - the 3-entry maximum;
+  - the data validator and the incomplete-H4 flag;
+  - **no look-ahead**: changing future prices does not change any earlier signal.
+- **MQL5 tests** ([tests/ROF_V3_Tests.mq5](../tests/ROF_V3_Tests.mq5)): **58 checks, 58 passed** in the MT5 Strategy Tester. The test EA includes the real `ROF_Gold_Trader_V3.mq5`; its event handlers are excluded with `ROF_TEST_BUILD`, so the tested code is the shipped code. Coverage:
+
+| Area | What is checked |
+|---|---|
+| Commission once | `PlannedLossOf`, `RiskVolumeOf`, and live `CalculateVolume` on XAUUSD |
+| Insufficient minimum lot | A $60 stop on 0.5% of $10k is rejected; "minimum lot is NOT forced" is verified |
+| Daily loss | Including deposits and withdrawals, a floating-gain baseline, and the hard-limit constants |
+| Restarts | Daily baseline and latched limit reloaded the same day and not on another day; risk record persisted; stale emergency state cleared |
+| Partial fills | Planned-loss scaling to the filled volume; comment parsing |
+| News-data failure | Decision rules, and the EA's own `NewsBlocks()` blocking in the tester |
+| Validation | Gold price, OHLC, bar completeness, protected configuration |
+
+- **Integration runs in MT5:** A (default H4), B (news filter with no calendar) and C (daily limit forced to 0.3%), listed in section 8.
+
+### Defect found and fixed during these corrections
+
+This was inherited from V2.05 and caught by integration run C.
+
+- **Symptom:** when the day-start baseline could not be reconstructed (for example, an account funded on the same day, as in every tester start), the fallback "current equity" baseline kept a midnight timestamp. The day's deposit was then counted again as a cash flow, giving `loss=50.00%` and a spurious daily-limit latch on the first day. This failed safe (it blocked trading) but was wrong.
+- **Fix:**
+  - The fallback baseline is now stamped with the current time.
+  - Cash flows are counted strictly after a *captured* baseline, and at or after a baseline *reconstructed* to midnight.
+- **Verified:** the `loss=50.00%` line no longer appears in any run, and entries stay fail-closed with the message "reconstruction gave a non-positive value (e.g. account funded today)".
 
 ---
 
@@ -137,26 +295,29 @@ Diagnostics on the OOS period (not clean evidence):
 
 **H4 Donchian-55, H4 EMA50/200 filter, 2 ATR stop, 3 ATR trail, 4R TP.** It was selected after the OOS look, so the OOS figures below are optimistic.
 
-| Metric | Value |
-|---|---|
-| Period | 2009-06 to 2025-09 |
-| Trades | 425 (about 27 a year) |
-| Win rate | 43.8% |
-| E[R], base costs | **+0.104** |
-| E[R], stress costs | +0.080 |
-| Profit factor | 1.25 |
-| t-stat | **1.72** (p ≈ 0.09) |
-| Max drawdown at 0.5% risk | −8.3% (−17.1R) |
-| Worst losing streak | 7 |
-| E[R] in-sample / out-of-sample | +0.108 / +0.101 |
+Revision 2 figures, from the corrected engine (floating-equity daily limit) on validated data with the bar-completeness rule. The revision 1 figures are shown for comparison.
 
-Monte Carlo (5,000 runs) gives a median max drawdown of −7.7% (worst 5%: −14.0%), a median return of +23% over the full period, and a 4% probability of ending at a loss.
+| Metric | Revision 2 | Revision 1 |
+|---|---|---|
+| Period | 2009-06 to 2025-09 | same |
+| Trades | **362** (about 23 a year) | 425 |
+| Win rate | 43.6% | 43.8% |
+| E[R], base costs | **+0.116** | +0.104 |
+| E[R], stress costs | +0.086 | +0.080 |
+| Profit factor | 1.27 | 1.25 |
+| t-stat | **1.73** (p ≈ 0.08) | 1.72 |
+| Max drawdown at 0.5% risk | −10.4% (−21.8R) | −8.3% |
+| Worst losing streak | 6 | 7 |
+| Daily-limit (2%) events | 0 | not modelled |
+| With $10k lot sizing (0.01 minimum) | 360 trades, +0.117R; 5 rejected below the minimum lot | not modelled |
 
-**Expected return is modest: about 27 trades a year × 0.1R × 0.5% ≈ 1.4% a year.**
+Monte Carlo (5,000 runs) gives a median max drawdown of −7.3% (worst 5%: −13.1%), a median return of +22% over the full period, and a **5.1%** probability of ending at a loss.
 
-Breakdowns (full period):
-- *By regime:* strong bull +0.196R (218 trades), strong bear +0.033R (146), extreme volatility −0.43R (12).
-- *By session:* Asia +0.18R, New York +0.12R, London −0.11R.
+**Expected return is modest: about 23 trades a year × 0.12R × 0.5% ≈ 1.3% a year.**
+
+Breakdowns (revision 2):
+- *By regime:* strong bull +0.192R (184 trades), strong bear +0.079R (130), extreme volatility −0.25R (8).
+- *By session:* Asia +0.23R, New York +0.12R, London −0.12R.
 
 Full per-year results are in [results/stage6_output.txt](../research/results/stage6_output.txt).
 
@@ -208,7 +369,8 @@ The labels are diagnostic only. They do not gate entries: no regime gate improve
 - the spread is above 80 points, or above 20% of the stop distance;
 - the risk-based volume is below the broker's minimum lot (**the minimum is never forced**);
 - margin is insufficient;
-- a news window is active (live only);
+- a news window is active, or news protection is enabled but the calendar can't be verified (always the case in the Strategy Tester);
+- the signal bar is incomplete or has invalid OHLC, more than 3 channel bars are incomplete, or bar completeness can't be verified;
 - the daily baseline is unreliable, the protection timer is down, an emergency close is pending, or a position or order is already open.
 
 ## 5. Important inputs
@@ -221,20 +383,23 @@ The labels are diagnostic only. They do not gate entries: no regime gate improve
 | InpCloseOnDailyLimit | true | Closes V3's own positions when the limit is breached. |
 | InpMaxTradesPerDay | 3 | Hard cap 3. |
 | InpMaxLotLimit | 1.00 | Hard cap 1.00. |
-| InpCommissionRoundTurnPerLot | 0.0 | **Set this to your OneRoyal account's commission** (open + close, per 1.00 lot). |
+| InpCommissionRoundTurnPerLot | 0.0 | **Set this to your OneRoyal account's commission** (open + close, per 1.00 lot). See section 0, item 3. The EA warns at start-up if it is 0, and after each trade if the broker charged something different. |
 | InpPositionScope | any position on the symbol | The one-position rule. It is raised automatically on netting accounts. |
 | InpMaxSpreadPoints / InpMaxSpreadStopPct | 80 / 20% | Spread guards. |
 | InpDeviationPoints | 30 | Maximum slippage per request. |
 | InpEntryStartHour / InpEntryEndHour | 2 / 22 | Entry hours, in broker server time. |
 | Friday inputs | last entry 19:00, close 21:30 | Combined with the broker's Friday session end and a stale-tick close. |
-| InpSignalTF | H4 | Signal timeframe. **H1 is the variant that failed OOS.** |
+| InpAllowUnvalidatedConfig | false | If false, the EA refuses to start with any strategy setting that differs from the validated configuration. If true, it runs but every report is labelled UNVALIDATED. |
+| InpSignalTF | H4 | Signal timeframe. **H1 is the variant that failed OOS**, and it needs InpAllowUnvalidatedConfig. |
+| InpMaxIncompleteWindowBars | 3 | Incomplete bars tolerated in the 55-bar channel. The signal bar itself must always be complete. Part of the validated configuration. |
+| InpMinGoldPrice / InpMaxGoldPrice | 500 / 20000 | Plausible gold price in USD per ounce. Outside this range the EA refuses to run. |
 | InpFastEMA / InpSlowEMA | 50 / 200 | Trend filter. |
 | InpDonchianBars | 55 | Breakout channel length. |
 | InpStopATRMultiplier / InpRewardRisk / InpTrailATRMultiplier | 2.0 / 4.0 / 3.0 | Stop, TP and trail settings. |
 | InpUseBreakEven / InpBreakEvenR | false / 1.0 | Break-even, which showed no benefit in testing. |
 | InpEntryWindowMin | 15 | Minutes after the H4 close during which entry is allowed. |
 | InpUseNewsFilter, InpNewsCurrencies, before/after minutes | true, USD, 30/30 | News filter using the MT5 economic calendar (high-importance events only). |
-| InpBlockIfCalendarDown | false | If true, no entries are made while the calendar can't be read. |
+| InpBlockIfCalendarDown | **true** | No entries while the calendar can't be verified, including in the Strategy Tester. Backtests must set InpUseNewsFilter to false and are then reported as having NO news protection. |
 | InpWriteReports | true | Writes CSV reports. |
 | InpStatsFromDate | 1970 | Start date for the statistics. |
 
@@ -258,15 +423,58 @@ Reports are written to the terminal's `Common\Files\ROF_V3\<login>_<symbol>_<mag
 - Max drawdown in diagnostics.csv is based on closed trades; the MT5 report gives equity drawdown.
 - In the tester, market orders have no requested price, so slippage is left blank rather than shown as 0.
 
-## 7. Compilation
+## 7. Compiling and testing
 
-V3 was compiled with the MetaEditor command line on this machine, with **0 errors and 0 warnings** (MetaEditor build installed in `C:\Program Files\MetaTrader 5`).
+**Verified on this machine (revision 2, 2026-12-01)**, using the MetaEditor in `C:\Program Files\MetaTrader 5`:
+
+| File | Result |
+|---|---|
+| `ROF_Gold_Trader_V3.mq5` | 0 errors, 0 warnings |
+| `tests\ROF_V3_Tests.mq5` | 0 errors, 0 warnings |
+| MQL5 tests in the Strategy Tester | 58 passed, 0 failed |
+| Python tests | 12 passed |
+
+### A. Install
+
+1. In MT5, choose File → Open Data Folder, then go to `MQL5\Experts\`.
+2. Create the folders `ROF` and `ROF\tests`.
+3. Copy `ROF_Gold_Trader_V3.mq5` into `MQL5\Experts\ROF\`.
+4. Copy `tests\ROF_V3_Tests.mq5` into `MQL5\Experts\ROF\tests\`. The test file includes `../ROF_Gold_Trader_V3.mq5`, so keep this folder layout.
+
+### B. Compile
+
+- **In MetaEditor:** open each file and press F7. The Errors tab should show `0 errors, 0 warnings` for both.
+- **From the command line:**
+
+  ```
+  "C:\Program Files\MetaTrader 5\MetaEditor64.exe" /compile:"<DataFolder>\MQL5\Experts\ROF\ROF_Gold_Trader_V3.mq5" /log:"<DataFolder>\MQL5\Experts\ROF\compile.log"
+  ```
+
+  The program's exit code is not a reliable success signal. Check `compile.log`, or `<DataFolder>\logs\metaeditor.log`, and confirm that the `.ex5` timestamp changed. During this work, compiling straight after a tester run silently did nothing.
+
+### C. Unit tests (Strategy Tester)
+
+1. Set Expert to `ROF\tests\ROF_V3_Tests`, symbol XAUUSD, any timeframe.
+2. Use a short date range (e.g. 2 days), the 1-minute OHLC model, and a $10,000 deposit.
+3. Start the test. In the Journal tab, expect: `ROF V3 TESTS: 58 passed, 0 failed`. Any failure is printed as `TEST FAILED: <name>`.
+
+### D. Backtest of the validated configuration
+
+1. Set Expert to `ROF\ROF_Gold_Trader_V3`, symbol XAUUSD, M5 chart.
+2. Choose "every tick based on real ticks", a $10,000 USD deposit and 1:500 leverage.
+3. In the Inputs tab, click **Reset to defaults**, then set **`InpUseNewsFilter = false`**. The tester has no economic calendar; with the default `true`, every entry is blocked.
+4. Confirm the Journal shows `Strategy configuration: VALIDATED` and `News protection: DISABLED by input - NO news protection`.
+5. Reports go to `<Terminal>\Common\Files\ROF_V3\TESTER_<login>_<symbol>_<magic>\`. Delete that folder before each run, or the append-only journals will mix runs together.
+6. **MT5 reuses the previous run's values for any input you don't set.** Always reset to defaults first. The exact configs used here are in `research/results/mt5_review_corrections_2026-12-01/*/tester_config.ini`.
+
+### E. Python research tests
 
 ```
-MetaEditor64.exe /compile:"<path>\ROF_Gold_Trader_V3.mq5" /log:"<path>\compile.log"
+cd research
+python -m unittest discover -s tests -v                          (12 tests)
+set ROF_DATA_DIR=<folder with XAU_5m_data.jsonl>
+python run_stage6.py   /   python run_stage7.py                  (validated configuration / data integrity)
 ```
-
-Or in MetaEditor: open the file, then Compile (F7). The file depends only on `<Trade/Trade.mqh>`.
 
 ## 8. MT5 test configuration and results
 
@@ -284,22 +492,36 @@ All runs below used the **MetaQuotes-Demo server**, since the terminal's saved a
 | V3 with H1 signal | same | 167 | +$1,556 (+15.6%) | 1.46 | +0.25 | 4.45% | The configuration that **failed** the 2018–2025 OOS test (−0.065R). 2025–26 was a strong trending regime for gold. 5 losses exceeded plan by >5% (gaps). |
 | Smoke test (H1) | 2026-09-01 to 11-30, real ticks | 19 | +$397 | 1.98 | +0.59 | 2.0% | Runtime check only. |
 
-Reports, CSVs and the MT5 HTML report are in [research/results/](../research/results).
+**Revision 2 runs** (final code, inputs set explicitly; configs in [mt5_review_corrections_2026-12-01](../research/results/mt5_review_corrections_2026-12-01)):
+
+| Run | Purpose | Result |
+|---|---|---|
+| A: validated H4, news filter off, 2025-01-02 to 2026-11-30, 79% real ticks | Backtest of the validated configuration | 26 trades, **+$465.79 (+4.7%)**, PF 3.36, average +0.455R, max closed-trade drawdown 0.85%, 0 risk exceptions. 26 signals rejected for data integrity; 82 below the minimum lot (none after 2025-12-26). |
+| B: validated H4, **default news filter on**, 2025-01 to 2025-06 | News-data failure | **0 trades.** All 45 entry attempts rejected with "news calendar not verified". Reported as NOT VERIFIED; never claimed as working. |
+| C: H1 (unvalidated, opted in), daily limit **0.3%**, 2026-09 to 11 | Forcing the daily limit in MT5 | 13 limit hits. Positions closed by the EA at −0.30% of equity (closes confirmed by the server); 9 later entries rejected that day. Reports labelled UNVALIDATED. The daily limit is only lowered here for the test; the default remains 2%. |
+
+The difference between A and the revision 1 H4 run (29 trades, +$501) comes from the new data-integrity rule. Of the 26 signals it suppressed, many fall in the weeks when the US and EU daylight-saving changes don't line up (see section 9).
+
+Reports, CSVs and the MT5 HTML reports are in [research/results/](../research/results).
 
 **These samples are far too small to judge profitability.** The research protocol needs several hundred trades; at about 27 trades a year, the H4 configuration needs about 10 years to produce that many.
 
 ## 9. Known limitations and unresolved issues
 
 1. **Weak evidence.** E[R] is about +0.10R with t ≈ 1.7, the configuration was chosen after an OOS look, and the research data is third-party and has no spread column. A positive backtest here does not demonstrate profitability.
-2. **Tradability on $10,000 at 0.5% risk.** With gold near $4,000, H4 stops are often wider than $50/oz, so even 0.01 lot would exceed the risk budget. V3 then correctly refuses to trade: 90 of the 2026 signals were rejected. On this account V3 will trade rarely until volatility falls or equity rises. Options are a decision for you; see the recommendation.
+2. **Tradability on $10,000 at 0.5% risk.** With gold near $4,000, H4 stops are often wider than $50/oz, so even 0.01 lot would exceed the risk budget. V3 then correctly refuses to trade: in revision 2 run A, 82 entry attempts were rejected below the minimum lot, and there were no trades after 2025-12-26. On this account V3 will trade rarely until volatility falls or equity rises. Options are a decision for you; see the recommendation.
 3. **No OneRoyal backtest.** The OneRoyal tester had no history. OneRoyal's real spreads, commission, swaps and stops/freeze levels must be confirmed on the demo account. V3 reads all symbol properties at runtime and prints them at start-up.
-4. **News filter.** It works only in a live terminal, using the MT5 economic calendar. **Backtests contain no news filter.** If the calendar is unavailable live, V3 logs "NEWS FILTER NOT FUNCTIONING" and, by default, keeps trading.
+4. **News filter.** It works only in a live terminal, using the MT5 economic calendar. **Backtests contain no news filter.** If the calendar can't be verified live, entries are blocked by default (revision 2). The filter has **not yet been observed working on a live OneRoyal terminal**. Also untested live: whether OneRoyal's terminal synchronises the calendar, and whether the event times line up with OneRoyal server time.
 5. **Swap** is not included in planned risk. It is reported per trade (positions are held for up to a week).
 6. **Gaps and slippage.** The 0.5% is planned risk at the stop price. Gaps can exceed it; the H1 run had 5 such cases. They are reported as risk exceptions.
-7. **Daily baseline.** It is reloaded from terminal global variables, which are flushed on every change but can be lost if the terminal crashes before a flush. Without saved state it is reconstructed from deal history plus M1 prices at midnight; if that is incomplete, entries are blocked (fail-closed). Global variables are deleted by the terminal after 4 weeks without access.
-8. **Restart during a trading day.** This was code-reviewed and inherited from V2.05, but **not exercised in a live restart test**. It should be tested on the demo account: restart with a position open, and restart after the daily limit has been hit.
+7. **Daily baseline.** The double-counted-deposit defect is fixed (section 0). The baseline is reloaded from terminal global variables, which are flushed on every change but can be lost if the terminal crashes before a flush. Without saved state it is reconstructed from deal history plus M1 prices at midnight; if that is incomplete, entries are blocked (fail-closed). Global variables are deleted by the terminal after 4 weeks without access.
+8. **Restart during a trading day.** The persistence functions are unit-tested in the tester (baseline, latched limit, risk record, emergency state). A **real terminal restart** with an open position, or after the limit has been hit, has **not been exercised**. It must be tested manually on the demo account.
 9. **Entry timing.** The research entered at the first M5 bar after the H4 close. The EA allows a 15-minute window, so a spread rejection can be retried. This is a small, documented difference.
-10. **Not done in this work:** a OneRoyal forward test, a live restart test, a Monte Carlo test on MT5 trade lists, and a check of the entry rule's stability over different week-start conventions.
+10. **Partial fills** never happen in the Strategy Tester. Partial-fill handling is verified only at the level of its functions (planned-loss scaling, cancelling the unfilled remainder in code review). Real partial fills have not been observed.
+11. **Data-integrity false positives.** When the US and EU daylight-saving changes don't line up, the broker's daily break shifts and legitimate H4 bars look incomplete. This suppresses signals (26 in run A), so the EA trades less, never more. A fix would derive the expected bar count from the broker's session schedule. It is not implemented.
+12. **Engine and MT5 differences.** The engine checks once per M5 bar where MT5 checks every tick, models spread rather than recording it, and does not simulate deposits, swap, margin, requotes or partial fills. It enters on the first M5 bar (the EA has a 15-minute window), and judges bar completeness against a whole-dataset median (the EA uses the last 8 weeks).
+13. **Test coverage.** The tests confirm the behaviour of specific functions and three scenarios. They are not a proof that the EA is correct in every broker situation.
+14. **Not done:** a OneRoyal forward test, a live restart test, a live news-filter test, observing a real partial fill, and a Monte Carlo test on MT5 trade lists.
 
 ## 10. Recommendation
 
@@ -315,7 +537,7 @@ Reports, CSVs and the MT5 HTML report are in [research/results/](../research/res
    - (b) Run the demo at a higher equity level.
    - (c) Test smaller stop multipliers in research *before* any change. Untested changes are not recommended.
 2. **The OneRoyal commission value**, for `InpCommissionRoundTurnPerLot`.
-3. **Whether to push `develop` to GitHub.** Nothing has been pushed or merged.
+3. **Whether to merge PR #1** after review. `develop` is pushed; nothing is merged, and `main` is untouched.
 
 Suggested demo procedure:
 1. Attach V3 to XAUUSD on the OneRoyal demo account and confirm the start-up line, which shows filling modes, stops level and tick value.

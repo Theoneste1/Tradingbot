@@ -41,19 +41,88 @@ def load_bars(fname, start_year=2009):
                 continue
             t.append(_parse_time(r["Date"]))
             o.append(r["Open"]); h.append(r["High"]); l.append(r["Low"]); c.append(r["Close"])
-    d = {"t": np.array(t, np.int64), "o": np.array(o), "h": np.array(h),
-         "l": np.array(l), "c": np.array(c)}
-    order = np.argsort(d["t"], kind="stable")
-    d = {k: v[order] for k, v in d.items()}
-    # drop duplicate timestamps
-    keep = np.concatenate(([True], np.diff(d["t"]) > 0))
-    d = {k: v[keep] for k, v in d.items()}
-    np.savez(cache, **d)
+    d = {"t": np.array(t, np.int64), "o": np.array(o, float), "h": np.array(h, float),
+         "l": np.array(l, float), "c": np.array(c, float)}
+    np.savez(cache, **d)          # raw (unvalidated) cache; validation runs on every load
     return d
 
 
-def resample(b, sec):
-    """Aggregate bars to a higher timeframe. Returns bars with open time 't' and close time 'tc'."""
+def validate_bars(d, bar_sec=300, jump_pct=5.0):
+    """Validate and clean a bar set. Returns (clean_bars, report).
+
+    Removed (counted in the report):
+      * non-finite or non-positive prices
+      * inconsistent OHLC: high < max(open, close), low > min(open, close), high < low
+      * timestamps not on the bar grid
+      * duplicate timestamps (first kept; conflicting duplicates counted separately)
+    Flagged only (bars kept):
+      * missing bars inside a trading session (gaps longer than one bar that are not
+        the daily 00:00-01:00 server break or the weekend)
+      * close-to-close jumps larger than jump_pct (possible bad ticks)
+    """
+    rep = {"input_bars": int(len(d["t"]))}
+    t, o, h, l, c = d["t"], d["o"], d["h"], d["l"], d["c"]
+
+    order = np.argsort(t, kind="stable")
+    rep["out_of_order"] = int((np.diff(t) < 0).sum())
+    t, o, h, l, c = t[order], o[order], h[order], l[order], c[order]
+
+    px = np.vstack([o, h, l, c])
+    bad_px = ~np.all(np.isfinite(px) & (px > 0), axis=0)
+    bad_ohlc = (~bad_px) & ((h < np.maximum(o, c)) | (l > np.minimum(o, c)) | (h < l))
+    off_grid = (t % bar_sec) != 0
+    rep["bad_price"] = int(bad_px.sum())
+    rep["bad_ohlc"] = int(bad_ohlc.sum())
+    rep["off_grid"] = int(off_grid.sum())
+    keep = ~(bad_px | bad_ohlc | off_grid)
+    t, o, h, l, c = t[keep], o[keep], h[keep], l[keep], c[keep]
+
+    dup = np.concatenate(([False], np.diff(t) == 0))
+    if dup.any():
+        prev = np.flatnonzero(dup) - 1
+        cur = np.flatnonzero(dup)
+        conflict = (o[prev] != o[cur]) | (h[prev] != h[cur]) | (l[prev] != l[cur]) | (c[prev] != c[cur])
+        rep["duplicates_conflicting"] = int(conflict.sum())
+    else:
+        rep["duplicates_conflicting"] = 0
+    rep["duplicates"] = int(dup.sum())
+    t, o, h, l, c = t[~dup], o[~dup], h[~dup], l[~dup], c[~dup]
+
+    # in-session gaps: next bar is later than one bar, same server day, not across the daily break
+    gap = np.diff(t)
+    same_day = (t[1:] // 86400) == (t[:-1] // 86400)
+    mins_next = (t[1:] % 86400) // 60
+    in_session = same_day & (gap > bar_sec) & ~((t[:-1] % 86400) // 3600 == 23) & (mins_next > 60)
+    missing = np.where(in_session, gap // bar_sec - 1, 0)
+    rep["in_session_gaps"] = int(in_session.sum())
+    rep["missing_bars_in_session"] = int(missing.sum())
+    if in_session.any():
+        k = int(np.argmax(missing))
+        rep["largest_gap"] = f"{np.datetime64(int(t[k]), 's')} -> {np.datetime64(int(t[k + 1]), 's')}"
+
+    jumps = np.abs(c[1:] / c[:-1] - 1) * 100 > jump_pct
+    rep["price_jumps_flagged"] = int(jumps.sum())
+    rep["output_bars"] = int(len(t))
+    return {"t": t, "o": o, "h": h, "l": l, "c": c}, rep
+
+
+def load_clean(fname, start_year=2009, verbose=True):
+    """load_bars + validate_bars, printing the data-integrity report."""
+    d, rep = validate_bars(load_bars(fname, start_year))
+    if verbose:
+        print("DATA INTEGRITY:", rep)
+    return d
+
+
+def resample(b, sec, complete_frac=0.8, base_sec=300):
+    """Aggregate bars to a higher timeframe.
+
+    Returns open time 't', close time 'tc', OHLC, 'n' (number of base bars) and
+    'complete'. A bar is complete when it holds at least complete_frac of the
+    MEDIAN base-bar count of bars in the same weekday/time slot (this allows for
+    the daily break and the Friday early close, which are normal). Incomplete bars
+    are kept for indicators but must not be used as signal bars.
+    """
     key = b["t"] // sec * sec
     idx = np.flatnonzero(np.concatenate(([True], np.diff(key) != 0)))
     end = np.append(idx[1:], len(key))
@@ -63,8 +132,18 @@ def resample(b, sec):
         "h": np.maximum.reduceat(b["h"], idx),
         "l": np.minimum.reduceat(b["l"], idx),
         "c": b["c"][end - 1],
+        "n": (end - idx).astype(np.int64),
     }
     out["tc"] = out["t"] + sec
+    if sec <= base_sec:
+        out["complete"] = np.ones(len(idx), bool)
+        return out
+    slot = (((out["t"] // 86400) + 3) % 7) * 1000 + (out["t"] % 86400) // sec
+    med = np.zeros(len(idx))
+    for s in np.unique(slot):
+        m = slot == s
+        med[m] = np.median(out["n"][m])
+    out["complete"] = out["n"] >= complete_frac * med
     return out
 
 

@@ -1,18 +1,33 @@
 """
 ROF research - event-driven backtest engine on M5 bars (BID OHLC).
 
-Conventions (chosen to be conservative and to match the EA's execution):
+Execution conventions (conservative, matching the EA):
   * Signals use data up to the CLOSE of bar i-1; entry is at the OPEN of bar i.
   * Buy fills at ask = bid + spread + slippage; sell fills at bid - slippage.
   * Buy exits at bid; sell exits at ask (= bid + spread).
-  * SL and TP are checked on bar high/low. If one bar touches both, the SL is
-    assumed first (pessimistic). A gap through the SL fills at the bar open.
-  * Planned risk per oz = stop distance + commission per oz. Because the SL of a
-    buy is a bid level and the entry an ask level, the spread is already inside
-    the stop distance (exactly how OrderCalcProfit(entry, sl) sizes it in MT5).
-  * R = realised P/L per oz / planned risk per oz.
-  * One position at a time, max entries per server day, daily loss stop in R,
-    session hours, Friday entry cut-off and forced Friday close.
+  * SL / TP / daily-limit levels are checked on bar high/low. If one bar touches
+    several levels, the adverse one is assumed first. A gap through a stop-type
+    level fills at the bar open.
+  * Planned risk per oz = stop distance + commission per oz (commission counted
+    ONCE, exactly as the EA adds InpCommissionRoundTurnPerLot to the
+    OrderCalcProfit loss, which excludes commission).
+  * R = realised P/L per oz (after commission) / planned risk per oz.
+
+Daily protection (V3 correction 1 - mirrors the EA's CheckDailyLossProtection):
+  * Account equity is tracked in MONEY. Each trade risks risk_pct of equity at entry
+    (or, with min-lot sizing on, the money risk of the rounded lot size).
+  * Day baseline = equity INCLUDING the open position's floating P/L, marked at the
+    open of the first bar of the server day (EA: equity at the first tick of the day).
+  * The daily loss = baseline - current equity INCLUDING floating P/L. It is checked
+    against each bar's worst price. When it reaches daily_limit_pct of the baseline,
+    the open position is closed at that equity level (or at the bar open on a gap)
+    and new entries are blocked until the next server day (EA: latched limit +
+    InpCloseOnDailyLimit = true).
+
+Remaining differences to MT5 (see docs/V3_REPORT.md):
+  * bar-level (M5 OHLC) checks instead of tick-level; spread is modelled, not recorded;
+  * deposits/withdrawals, swap, margin, partial fills and requotes are not simulated;
+  * the EA's entry window is up to 15 min; the engine enters on the first M5 bar only.
 """
 import numpy as np
 
@@ -24,8 +39,8 @@ class Cost:
         self.spread_floor = spread_floor     # USD
         self.spread_frac = spread_frac       # fraction of price
         self.slip = slip                     # USD per market fill
-        self.stop_slip = stop_slip           # extra USD on stop exits
-        self.comm_oz = comm_oz               # round-turn commission per oz (USD 7/lot = 0.07)
+        self.stop_slip = stop_slip           # extra USD on stop-type exits
+        self.comm_oz = comm_oz               # ROUND-TURN commission per oz (USD 7 per 1.00 lot of 100 oz = 0.07)
 
     def spread(self, px):
         return max(self.spread_floor, self.spread_frac * px)
@@ -40,31 +55,53 @@ STRESS_COST = Cost(spread_floor=0.50, spread_frac=0.0002, slip=0.10, stop_slip=0
 
 class Rules:
     def __init__(self, entry_start=2, entry_end=22, fri_last_entry=19, fri_close_min=21 * 60 + 30,
-                 max_per_day=3, daily_R_stop=-4.0, max_hold_bars=0):
+                 max_per_day=3, daily_limit_pct=2.0, risk_pct=0.5, max_hold_bars=0,
+                 initial_equity=10000.0, size_lots=False, contract=100.0,
+                 min_lot=0.01, lot_step=0.01, max_lot=1.0):
         self.entry_start = entry_start
         self.entry_end = entry_end
         self.fri_last_entry = fri_last_entry
         self.fri_close_min = fri_close_min
         self.max_per_day = max_per_day
-        self.daily_R_stop = daily_R_stop          # 2% / 0.5% = 4R
+        self.daily_limit_pct = daily_limit_pct    # EA hard cap 2.0
+        self.risk_pct = risk_pct                  # EA hard cap 0.5
         self.max_hold_bars = max_hold_bars        # 0 = none
+        self.initial_equity = initial_equity
+        self.size_lots = size_lots                # True: round to lot step, reject below min lot (EA behaviour)
+        self.contract = contract
+        self.min_lot = min_lot
+        self.lot_step = lot_step
+        self.max_lot = max_lot                    # EA hard cap 1.0
 
 
 def _dow(t):
     return ((t // DAY) + 3) % 7   # 0=Mon .. 4=Fri, 5=Sat, 6=Sun
 
 
-def backtest(b, sig, cost=BASE_COST, rules=Rules(), t_from=None, t_to=None):
+def size_position(equity, risk_pct, risk_per_oz, rules):
+    """EA CalculateVolume: budget / loss per lot (commission included once),
+    rounded DOWN to the step, capped at max lot; None if below the minimum lot."""
+    budget = equity * risk_pct / 100.0
+    loss_per_lot = risk_per_oz * rules.contract
+    raw = budget / loss_per_lot
+    lots = np.floor(min(raw, rules.max_lot) / rules.lot_step + 1e-9) * rules.lot_step
+    lots = round(lots, 8)
+    if lots < rules.min_lot - 1e-12:
+        return None, raw
+    return lots, raw
+
+
+def backtest(b, sig, cost=BASE_COST, rules=None, t_from=None, t_to=None, skipped=None, events=None):
     """
     b   : M5 bars dict (t, o, h, l, c)
-    sig : dict of arrays aligned to b (signal is ACTED ON at the open of bar i):
-          dir  (+1/-1/0), stop (USD distance), tpR (nan = no TP),
-          optional: trail (USD trailing distance known at bar open, nan = none),
-                    beR (move SL to entry+costs after +beR, nan = none),
-                    setup (int id; the same id is traded at most once),
-                    regime (int label), maxhold (bars)
+    sig : dict of arrays aligned to b (signal ACTED ON at the open of bar i):
+          dir (+1/-1/0), stop (USD distance), tpR (nan = no TP),
+          optional: trail (USD trailing distance known at bar open), beR, setup, regime, maxhold
+    skipped : optional list; receives signals rejected for min lot / daily limit
+    events  : optional list; receives ("daily_limit", time) events
     returns list of trade dicts
     """
+    rules = rules or Rules()
     t, o, h, l, c = b["t"], b["o"], b["h"], b["l"], b["c"]
     n = len(t)
     d_ = sig["dir"]
@@ -77,116 +114,154 @@ def backtest(b, sig, cost=BASE_COST, rules=Rules(), t_from=None, t_to=None):
     beR = sig.get("beR")
     setup = sig.get("setup")
     regime = sig.get("regime")
-    trades = []
-    busy_until = -1
-    day_key, day_count, day_R = -1, 0, 0.0
-    used_setups = set()
     mins = (t % DAY) // 60
     dow = _dow(t)
+    lim = rules.daily_limit_pct / 100.0
+
+    trades = []
+    used_setups = set()
+    busy_until = -1
+    equity = rules.initial_equity
+    st = {"day": -1, "base": equity, "count": 0, "hit": False}
+
+    def new_day(dk, floating):
+        st["day"], st["base"], st["count"], st["hit"] = dk, equity + floating, 0, False
 
     for i in cand:
         if i <= busy_until or i + 1 >= n:
             continue
         dk = t[i] // DAY
-        if dk != day_key:
-            day_key, day_count, day_R = dk, 0, 0.0
+        if dk != st["day"]:
+            new_day(dk, 0.0)
         hr = mins[i] // 60
-        if hr < rules.entry_start or hr >= rules.entry_end:
-            continue
-        if dow[i] >= 5:
+        if hr < rules.entry_start or hr >= rules.entry_end or dow[i] >= 5:
             continue
         if dow[i] == 4 and hr >= rules.fri_last_entry:
             continue
-        if day_count >= rules.max_per_day or day_R <= rules.daily_R_stop:
+        if t[i] - t[i - 1] != 300:          # no entry straight after a session break
             continue
-        # gap check: bar i must directly follow bar i-1 (no session break)
-        if t[i] - t[i - 1] != 300:
+        if setup is not None and setup[i] in used_setups:
             continue
-        if setup is not None:
-            if setup[i] in used_setups:
-                continue
+        # same order as the EA's EntryGuards: daily loss limit, then daily entry count
+        if st["hit"] or equity <= st["base"] * (1 - lim):
+            if skipped is not None:
+                skipped.append({"i": int(i), "t": int(t[i]), "why": "daily_limit"})
+            continue
+        if st["count"] >= rules.max_per_day:
+            continue
         dr = int(d_[i])
         stop = float(sig["stop"][i])
         if not np.isfinite(stop) or stop <= 0:
             continue
+        risk = stop + cost.comm_oz                  # planned loss per oz (commission once)
+        if rules.size_lots:
+            lots, raw = size_position(equity, rules.risk_pct, risk, rules)
+            if lots is None:
+                if skipped is not None:
+                    skipped.append({"i": int(i), "t": int(t[i]), "why": "below_min_lot", "raw_lots": raw})
+                if setup is not None:
+                    used_setups.add(setup[i])
+                continue
+            oz = lots * rules.contract
+        else:
+            lots = None
+            oz = equity * rules.risk_pct / 100.0 / risk
+        risk_money = oz * risk
+
         sp = cost.spread(o[i])
         entry = o[i] + sp + cost.slip if dr == 1 else o[i] - cost.slip
         sl = entry - stop if dr == 1 else entry + stop
         tpR = sig["tpR"][i]
         tp = (entry + stop * tpR if dr == 1 else entry - stop * tpR) if np.isfinite(tpR) else np.nan
-        risk = stop + cost.comm_oz
         be_done = False
         be_level = beR[i] if beR is not None else np.nan
         maxhold = int(sig["maxhold"][i]) if "maxhold" in sig else rules.max_hold_bars
         best = entry
+        st["count"] += 1
+        if setup is not None:
+            used_setups.add(setup[i])
+
+        def money(px):             # floating P/L (after commission) at exit price px
+            p = (px - entry) if dr == 1 else (entry - px)
+            return (p - cost.comm_oz) * oz
+
         exit_px, reason, j = None, None, i
         for j in range(i, n):
-            if j > i:
-                # session gap / weekend: if bars are not contiguous we are holding through a break
-                pass
             spj = cost.spread(o[j])
-            # Friday forced close at the open of the first bar at/after close time
-            if dow[j] == 4 and mins[j] >= rules.fri_close_min or (j > i and dow[j] != dow[j - 1] and dow[j - 1] == 4):
-                if j > i:
-                    exit_px = o[j] if dr == 1 else o[j] + spj
-                    exit_px += -cost.slip if dr == 1 else cost.slip
-                    reason = "friday"
-                    break
+            if t[j] // DAY != st["day"]:
+                mark = o[j] if dr == 1 else o[j] + spj
+                new_day(t[j] // DAY, money(mark))
+            # Friday forced close / weekend
+            if j > i and ((dow[j] == 4 and mins[j] >= rules.fri_close_min) or (dow[j] != dow[j - 1] and dow[j - 1] == 4)):
+                exit_px = (o[j] - cost.slip) if dr == 1 else (o[j] + spj + cost.slip)
+                reason = "friday"
+                break
             if maxhold and j - i >= maxhold:
                 exit_px = (o[j] - cost.slip) if dr == 1 else (o[j] + spj + cost.slip)
                 reason = "time"
                 break
+            # daily-limit price: equity + money(Lp) == base * (1 - lim)
+            pnl_lim = (st["base"] * (1 - lim) - equity) / oz + cost.comm_oz
+            Lp = entry + pnl_lim if dr == 1 else entry - pnl_lim
             if dr == 1:
                 bo, bh, bl = o[j], h[j], l[j]
-                if j > i and bo <= sl:
-                    exit_px, reason = bo - cost.stop_slip, "sl_gap"; break
-                if bl <= sl:
-                    exit_px, reason = sl - cost.stop_slip, "sl" if not be_done else "be/trail"; break
+                if j > i and bo <= max(sl, Lp):
+                    exit_px = bo - cost.stop_slip
+                    reason = "sl_gap" if sl >= Lp else "daily_limit"
+                    break
+                if bl <= max(sl, Lp):
+                    if sl >= Lp:
+                        exit_px, reason = sl - cost.stop_slip, ("sl" if not be_done else "be/trail")
+                    else:
+                        exit_px, reason = Lp - cost.stop_slip, "daily_limit"
+                    break
                 if np.isfinite(tp) and bh >= tp:
-                    exit_px, reason = tp, "tp"; break
+                    exit_px, reason = tp, "tp"
+                    break
             else:
                 bo, bh, bl = o[j] + spj, h[j] + spj, l[j] + spj
-                if j > i and bo >= sl:
-                    exit_px, reason = bo + cost.stop_slip, "sl_gap"; break
-                if bh >= sl:
-                    exit_px, reason = sl + cost.stop_slip, "sl" if not be_done else "be/trail"; break
+                if j > i and bo >= min(sl, Lp):
+                    exit_px = bo + cost.stop_slip
+                    reason = "sl_gap" if sl <= Lp else "daily_limit"
+                    break
+                if bh >= min(sl, Lp):
+                    if sl <= Lp:
+                        exit_px, reason = sl + cost.stop_slip, ("sl" if not be_done else "be/trail")
+                    else:
+                        exit_px, reason = Lp + cost.stop_slip, "daily_limit"
+                    break
                 if np.isfinite(tp) and bl <= tp:
-                    exit_px, reason = tp, "tp"; break
-            # end-of-bar management (uses the completed bar j; applies from bar j+1)
+                    exit_px, reason = tp, "tp"
+                    break
+            # end-of-bar management (completed bar j; applies from bar j+1)
             cj = c[j] if dr == 1 else c[j] + spj
-            if dr == 1:
-                best = max(best, cj)
-            else:
-                best = min(best, cj)
+            best = max(best, cj) if dr == 1 else min(best, cj)
             if np.isfinite(be_level) and not be_done:
                 if (dr == 1 and cj - entry >= be_level * stop) or (dr == -1 and entry - cj >= be_level * stop):
-                    newsl = entry + (0.1 * stop) if dr == 1 else entry - (0.1 * stop)
+                    newsl = entry + 0.1 * stop if dr == 1 else entry - 0.1 * stop
                     if (dr == 1 and newsl > sl) or (dr == -1 and newsl < sl):
                         sl = newsl
                     be_done = True
             if trail is not None and j + 1 < n and np.isfinite(trail[j + 1]):
-                if dr == 1:
-                    ns = best - trail[j + 1]
-                    if ns > sl:
-                        sl = ns; be_done = True
-                else:
-                    ns = best + trail[j + 1]
-                    if ns < sl:
-                        sl = ns; be_done = True
+                ns = best - trail[j + 1] if dr == 1 else best + trail[j + 1]
+                if (dr == 1 and ns > sl) or (dr == -1 and ns < sl):
+                    sl = ns
+                    be_done = True
         if exit_px is None:
             break
-        pnl = (exit_px - entry) if dr == 1 else (entry - exit_px)
-        pnl -= cost.comm_oz
-        R = pnl / risk
+        pnl_money = money(exit_px)
+        equity += pnl_money
+        R = pnl_money / risk_money
+        if reason == "daily_limit" or equity <= st["base"] * (1 - lim) + 1e-9:
+            if not st["hit"] and events is not None:
+                events.append(("daily_limit", int(t[j])))
+            st["hit"] = True
         trades.append({"i": int(i), "t_in": int(t[i]), "t_out": int(t[j]), "dir": dr, "R": R,
                        "stop": stop, "entry": entry, "exit": exit_px, "reason": reason,
+                       "lots": lots, "pnl_money": pnl_money, "equity": equity,
                        "regime": int(regime[i]) if regime is not None else 0,
-                       "hour": int(hr), "bars": int(j - i)})
+                       "hour": int(mins[i] // 60), "bars": int(j - i)})
         busy_until = j
-        day_count += 1
-        day_R += R
-        if setup is not None:
-            used_setups.add(setup[i])
     return trades
 
 

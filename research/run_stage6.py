@@ -4,10 +4,17 @@ import numpy as np
 import rof_data as D, rof_engine as E, rof_strategies as S
 
 T = lambda s: int(np.datetime64(s, "s").astype(np.int64))
-b5 = D.load_bars("XAU_5m_data.jsonl", 2009)
+b5 = D.load_clean("XAU_5m_data.jsonl", 2009)
 F = S.Frames(b5)
-sig = S.refine(S.strat_donchian(F, N=55, stop_atr=2.0, trail_atr=3.0, tf="h4"), F, tpR=4.0)
-tr = E.backtest(b5, sig, t_from=T("2009-06-01"), t_to=T("2025-10-01"))
+sig = S.v3_validated(F)          # protected configuration (rof_strategies.VALIDATED_V3)
+ev = []
+tr = E.backtest(b5, sig, t_from=T("2009-06-01"), t_to=T("2025-10-01"), events=ev)
+print("daily-limit events (2% incl. floating, positions closed):", len(ev))
+sk = []
+trl = E.backtest(b5, sig, rules=E.Rules(size_lots=True), t_from=T("2009-06-01"), t_to=T("2025-10-01"), skipped=sk)
+print("WITH LOT SIZING ($10k start, 0.01 min lot, 1.00 max):", E.fmt(E.stats(trl)),
+      "| skipped below min lot:", sum(1 for x in sk if x["why"] == "below_min_lot"),
+      "| final equity: %.2f" % (trl[-1]["equity"] if trl else 10000))
 print("H4-55 2009-06..2025-09 base  ", E.fmt(E.stats(tr)))
 print("H4-55 2009-06..2025-09 stress", E.fmt(E.stats(E.backtest(b5, sig, cost=E.STRESS_COST, t_from=T("2009-06-01"), t_to=T("2025-10-01")))))
 print("MC:", {k: round(float(v), 2) for k, v in E.monte_carlo(tr).items()})

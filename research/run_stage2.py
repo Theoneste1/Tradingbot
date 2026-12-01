@@ -8,7 +8,7 @@ T = lambda s: int(np.datetime64(s, "s").astype(np.int64))
 IS_FROM, IS_TO = T("2009-06-01"), T("2018-01-01")
 ZERO = E.Cost(0, 0, 0, 0, 0)
 
-b5 = D.load_bars("XAU_5m_data.jsonl", 2009)
+b5 = D.load_clean("XAU_5m_data.jsonl", 2009)
 F = S.Frames(b5)
 
 # --- engine control: V2 signal times with RANDOM direction. Expect E[R] ~ -cost, ~0 gross.
