@@ -1,0 +1,6 @@
+H1-55 IS  all E=+0.106 n=542 | BUY E=+0.086 n=297 | SELL E=+0.129 n=245 | weekend-held E=+0.109 | stress E=+0.041
+H1-55 OOS all E=-0.065 n=521 | BUY E=+0.002 n=347 | SELL E=-0.198 n=174 | weekend-held E=+0.014 | stress E=-0.116
+H4-55 IS  all E=+0.108 n=225 | BUY E=+0.084 n=126 | SELL E=+0.138 n=99 | weekend-held E=+0.107 | stress E=+0.080
+H4-55 OOS all E=+0.101 n=200 | BUY E=+0.206 n=134 | SELL E=-0.112 n=66 | weekend-held E=+0.088 | stress E=+0.079
+H4-20 IS  all E=+0.112 n=298 | BUY E=+0.088 n=162 | SELL E=+0.140 n=136 | weekend-held E=+0.097 | stress E=+0.078
+H4-20 OOS all E=+0.011 n=272 | BUY E=+0.125 n=179 | SELL E=-0.208 n=93 | weekend-held E=+0.060 | stress E=-0.017

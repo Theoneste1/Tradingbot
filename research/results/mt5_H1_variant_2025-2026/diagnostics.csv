@@ -1,0 +1,46 @@
+section,metric,value
+info,generated_server_time,2026.11.27 21:44:59
+info,source,deal history grouped by position id (statistics per complete position)
+info,positions_closed,167
+info,positions_open_excluded,0
+info,reversed_positions_excluded,0
+info,news_filter,INACTIVE in Strategy Tester (no calendar)
+overall,win_rate_pct,41.92
+overall,profit_factor,1.457
+overall,net_profit,1555.97
+overall,gross_profit,4958.06
+overall,gross_loss,3402.09
+overall,average_win,70.83
+overall,average_loss,-35.07
+overall,expectancy_per_trade,9.32
+overall,average_R,0.252
+overall,trades_with_known_R,167
+overall,max_consecutive_wins,8
+overall,max_consecutive_losses,10
+overall,largest_loss,-98.64
+overall,max_drawdown_closed_trades_money,472.81
+overall,max_drawdown_closed_trades_pct,4.45
+overall,trades_per_week,1.69
+overall,first_entry,2025.01.03 03:00:00
+overall,last_exit,2026.11.25 19:19:23
+risk_exceptions,losses_beyond_planned_loss_x1.05,5
+risk_exceptions,losses_beyond_risk_budget_x1.05,1
+by_regime,STRONG_BULL,trades=98 win_rate=44.9% net=1156.52 PF=1.63 avgR=0.296
+by_regime,UNCLEAR,trades=7 win_rate=57.1% net=208.95 PF=2.85 avgR=0.672
+by_regime,STRONG_BEAR,trades=54 win_rate=33.3% net=44.07 PF=1.03 avgR=0.090
+by_regime,RANGE,trades=8 win_rate=50.0% net=146.43 PF=2.14 avgR=0.443
+by_session,ASIA,trades=58 win_rate=37.9% net=1001.13 PF=1.79 avgR=0.464
+by_session,NEWYORK,trades=65 win_rate=46.2% net=343.32 PF=1.31 avgR=0.150
+by_session,LONDON,trades=44 win_rate=40.9% net=211.52 PF=1.20 avgR=0.125
+by_direction,BUY,trades=111 win_rate=45.0% net=1250.28 PF=1.60 avgR=0.280
+by_direction,SELL,trades=56 win_rate=35.7% net=305.69 PF=1.23 avgR=0.197
+by_exit_reason,SL_OR_TRAIL,trades=132 win_rate=28.0% net=-1496.24 PF=0.56 avgR=-0.271
+by_exit_reason,EA_CLOSE,trades=21 win_rate=90.5% net=810.11 PF=31.12 avgR=1.043
+by_exit_reason,TP,trades=14 win_rate=100.0% net=2242.10 PF=n/a avgR=3.997
+decisions,signals_recorded,634
+rejections,REJECT: daily baseline not reliable,3
+rejections,REJECT: position limit,406
+rejections,REJECT: outside entry hours,26
+rejections,REJECT: Friday cut-off,5
+rejections,REJECT: spread too high,3
+rejections,NOT_OPENED: risk volume below minimum lot (not forced),32

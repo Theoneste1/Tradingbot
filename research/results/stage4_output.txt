@@ -1,0 +1,74 @@
+=== FROZEN V3 (H1 Donchian-55, H4 EMA50/200, SL 2ATR, trail 3ATR, TP 4R) ===
+OOS base    n= 521 win= 31.5% E[R]=-0.065 PF=0.88 sumR=  -33.9 DD= -26.2% (-59.0R) streak=10 t=-1.12 tr/yr=69
+OOS stress  n= 523 win= 30.4% E[R]=-0.116 PF=0.80 sumR=  -60.7 DD= -34.0% (-81.4R) streak=14 t=-2.01 tr/yr=70
+V2.05 OOS base   n=3657 win= 28.6% E[R]=-0.180 PF=0.76 sumR= -656.4 DD= -96.8% (-674.9R) streak=21 t=-7.96 tr/yr=487
+
+--- per year (base) ---
+2018 n=  67 win= 23.9% E[R]=-0.228 PF=0.59 sumR=  -15.3 DD=  -8.6% (-17.8R) streak= 7 t=-1.53 tr/yr=67
+2019 n=  64 win= 29.7% E[R]=-0.090 PF=0.84 sumR=   -5.7 DD=  -6.0% (-12.3R) streak= 8 t=-0.54 tr/yr=64
+2020 n=  74 win= 36.5% E[R]=+0.098 PF=1.20 sumR=   +7.3 DD=  -4.2% (-8.5R) streak= 6 t=+0.57 tr/yr=74
+2021 n=  64 win= 29.7% E[R]=-0.199 PF=0.66 sumR=  -12.7 DD= -10.6% (-22.3R) streak= 7 t=-1.32 tr/yr=64
+2022 n=  75 win= 29.3% E[R]=-0.177 PF=0.69 sumR=  -13.3 DD=  -9.0% (-18.6R) streak= 9 t=-1.28 tr/yr=76
+2023 n=  71 win= 28.2% E[R]=-0.110 PF=0.81 sumR=   -7.8 DD=  -8.5% (-17.5R) streak=10 t=-0.66 tr/yr=72
+2024 n=  73 win= 35.6% E[R]=+0.022 PF=1.04 sumR=   +1.6 DD=  -4.0% (-8.1R) streak= 5 t=+0.14 tr/yr=75
+2025 n=  33 win= 45.5% E[R]=+0.366 PF=1.83 sumR=  +12.1 DD=  -2.0% (-4.1R) streak= 4 t=+1.32 tr/yr=65
+
+--- by regime at entry (base) ---
+unclear        n=  52 win= 34.6% E[R]=+0.108 PF=1.22 sumR=   +5.6 DD=  -2.6% (-5.3R) streak= 7 t=+0.53 tr/yr=7
+strong bull    n= 234 win= 35.0% E[R]=+0.045 PF=1.09 sumR=  +10.5 DD= -11.0% (-22.8R) streak=12 t=+0.48 tr/yr=31
+strong bear    n= 123 win= 26.0% E[R]=-0.218 PF=0.63 sumR=  -26.8 DD= -18.2% (-39.7R) streak=12 t=-1.96 tr/yr=18
+range/low ADX  n= 106 win= 29.2% E[R]=-0.188 PF=0.67 sumR=  -19.9 DD= -14.3% (-30.5R) streak=15 t=-1.66 tr/yr=15
+extreme vol    n=   6 win= 16.7% E[R]=-0.562 PF=0.05 sumR=   -3.4 DD=  -1.7% (-3.4R) streak= 4 t=-2.86 tr/yr=1
+
+--- by direction ---
+BUY  n= 347 win= 33.1% E[R]=+0.002 PF=1.00 sumR=   +0.6 DD= -16.1% (-34.5R) streak= 8 t=+0.02 tr/yr=46
+SELL n= 174 win= 28.2% E[R]=-0.198 PF=0.65 sumR=  -34.5 DD= -20.1% (-44.4R) streak=14 t=-2.17 tr/yr=25
+
+--- by server-time session of entry ---
+Asia 02-09   n= 143 win= 28.7% E[R]=-0.015 PF=0.97 sumR=   -2.2 DD= -11.9% (-25.2R) streak=10 t=-0.12 tr/yr=19
+London 09-15 n= 123 win= 29.3% E[R]=-0.174 PF=0.71 sumR=  -21.4 DD= -15.9% (-34.4R) streak= 8 t=-1.49 tr/yr=17
+NY 15-22     n= 255 win= 34.1% E[R]=-0.041 PF=0.92 sumR=  -10.3 DD= -15.2% (-32.2R) streak=11 t=-0.51 tr/yr=35
+
+--- exit reasons ---
+be/trail  n= 268 avgR=-0.02
+friday    n=  46 avgR=+0.88
+sl        n= 177 avgR=-1.01
+sl_gap    n=   2 avgR=-1.26
+tp        n=  28 avgR=+4.00
+
+--- Monte Carlo (bootstrap of OOS base R, 0.5% risk) ---
+{'dd_median': np.float64(-23.54), 'dd_p5': np.float64(-37.58), 'ret_p5': np.float64(-34.76), 'ret_median': np.float64(-16.71), 'p_loss': np.float64(88.06)}
+
+--- parameter sensitivity: whole grid, OOS base ---
+h1 N=20 stop=2.0 trail=3.0  n= 868 win= 32.7% E[R]=-0.050 PF=0.91 sumR=  -43.3 DD= -33.1% (-77.7R) streak=12 t=-1.10 tr/yr=115
+h1 N=20 stop=2.0 trail=4.0  n= 828 win= 31.0% E[R]=-0.049 PF=0.92 sumR=  -40.5 DD= -32.9% (-76.5R) streak=14 t=-0.93 tr/yr=110
+h1 N=20 stop=3.0 trail=3.0  n= 798 win= 35.5% E[R]=-0.004 PF=0.99 sumR=   -3.0 DD= -17.2% (-36.1R) streak= 9 t=-0.10 tr/yr=106
+h1 N=20 stop=3.0 trail=4.0  n= 710 win= 36.1% E[R]=+0.020 PF=1.04 sumR=  +14.0 DD= -18.3% (-39.8R) streak=11 t=+0.43 tr/yr=94
+h1 N=55 stop=2.0 trail=3.0  n= 521 win= 31.5% E[R]=-0.065 PF=0.88 sumR=  -33.9 DD= -26.2% (-59.0R) streak=10 t=-1.12 tr/yr=69
+h1 N=55 stop=2.0 trail=4.0  n= 499 win= 30.9% E[R]=-0.080 PF=0.87 sumR=  -39.8 DD= -27.3% (-62.6R) streak=11 t=-1.19 tr/yr=66
+h1 N=55 stop=3.0 trail=3.0  n= 485 win= 33.4% E[R]=-0.028 PF=0.93 sumR=  -13.6 DD= -16.8% (-36.2R) streak= 9 t=-0.60 tr/yr=64
+h1 N=55 stop=3.0 trail=4.0  n= 440 win= 35.0% E[R]=-0.043 PF=0.91 sumR=  -18.8 DD= -25.3% (-57.7R) streak=10 t=-0.75 tr/yr=58
+h4 N=20 stop=2.0 trail=3.0  n= 272 win= 38.2% E[R]=+0.011 PF=1.02 sumR=   +3.0 DD= -13.5% (-28.7R) streak= 9 t=+0.15 tr/yr=36
+h4 N=20 stop=2.0 trail=4.0  n= 271 win= 37.6% E[R]=-0.013 PF=0.97 sumR=   -3.5 DD= -15.2% (-32.8R) streak= 9 t=-0.17 tr/yr=36
+h4 N=20 stop=3.0 trail=3.0  n= 259 win= 40.9% E[R]=+0.021 PF=1.07 sumR=   +5.3 DD=  -7.9% (-16.3R) streak= 8 t=+0.38 tr/yr=34
+h4 N=20 stop=3.0 trail=4.0  n= 253 win= 43.5% E[R]=+0.015 PF=1.04 sumR=   +3.7 DD=  -9.0% (-18.8R) streak= 8 t=+0.25 tr/yr=34
+h4 N=55 stop=2.0 trail=3.0  n= 200 win= 44.5% E[R]=+0.101 PF=1.24 sumR=  +20.2 DD=  -8.3% (-17.1R) streak= 5 t=+1.15 tr/yr=27
+h4 N=55 stop=2.0 trail=4.0  n= 200 win= 43.0% E[R]=+0.057 PF=1.12 sumR=  +11.5 DD= -10.6% (-22.3R) streak= 7 t=+0.63 tr/yr=27
+h4 N=55 stop=3.0 trail=3.0  n= 192 win= 46.4% E[R]=+0.060 PF=1.19 sumR=  +11.4 DD=  -5.3% (-10.8R) streak= 5 t=+0.92 tr/yr=26
+h4 N=55 stop=3.0 trail=4.0  n= 189 win= 47.6% E[R]=+0.049 PF=1.15 sumR=   +9.3 DD=  -5.9% (-12.1R) streak= 7 t=+0.70 tr/yr=25
+
+--- walk-forward: 3-year IS window picks best grid cell by IS E[R]; next 1 year traded ---
+2013 ('h4', 20, 2.0, 4.0) n=  36 win= 50.0% E[R]=+0.428 PF=1.96 sumR=  +15.4 DD=  -2.1% (-4.2R) streak= 4 t=+1.56 tr/yr=36
+2014 ('h4', 20, 2.0, 4.0) n=  27 win= 44.4% E[R]=+0.237 PF=1.48 sumR=   +6.4 DD=  -1.6% (-3.3R) streak= 3 t=+0.78 tr/yr=30
+2015 ('h4', 20, 2.0, 4.0) n=  34 win= 35.3% E[R]=-0.168 PF=0.71 sumR=   -5.7 DD=  -4.7% (-9.5R) streak= 6 t=-0.84 tr/yr=34
+2016 ('h1', 55, 2.0, 4.0) n=  56 win= 35.7% E[R]=+0.104 PF=1.20 sumR=   +5.8 DD=  -7.0% (-14.4R) streak= 9 t=+0.49 tr/yr=61
+2017 ('h1', 55, 2.0, 4.0) n=  53 win= 32.1% E[R]=+0.088 PF=1.15 sumR=   +4.7 DD=  -4.6% (-9.4R) streak= 7 t=+0.38 tr/yr=56
+2018 ('h4', 55, 2.0, 3.0) n=  25 win= 32.0% E[R]=-0.174 PF=0.68 sumR=   -4.4 DD=  -2.6% (-5.1R) streak= 5 t=-0.72 tr/yr=25
+2019 ('h4', 55, 2.0, 3.0) n=  22 win= 40.9% E[R]=+0.333 PF=1.70 sumR=   +7.3 DD=  -1.8% (-3.6R) streak= 3 t=+0.91 tr/yr=22
+2020 ('h4', 55, 2.0, 3.0) n=  25 win= 48.0% E[R]=+0.435 PF=2.10 sumR=  +10.9 DD=  -1.5% (-3.0R) streak= 3 t=+1.40 tr/yr=26
+2021 ('h4', 55, 2.0, 3.0) n=  26 win= 46.2% E[R]=-0.051 PF=0.88 sumR=   -1.3 DD=  -2.2% (-4.3R) streak= 3 t=-0.27 tr/yr=26
+2022 ('h4', 55, 2.0, 3.0) n=  35 win= 34.3% E[R]=-0.313 PF=0.42 sumR=  -10.9 DD=  -5.4% (-10.9R) streak= 5 t=-2.31 tr/yr=37
+2023 ('h1', 20, 3.0, 3.0) n= 105 win= 34.3% E[R]=-0.019 PF=0.95 sumR=   -2.0 DD=  -6.3% (-12.9R) streak= 9 t=-0.19 tr/yr=107
+2024 ('h1', 20, 3.0, 3.0) n= 100 win= 44.0% E[R]=+0.121 PF=1.39 sumR=  +12.1 DD=  -2.0% (-4.0R) streak= 5 t=+1.20 tr/yr=100
+2025 ('h4', 55, 2.0, 3.0) n=  15 win= 66.7% E[R]=+0.247 PF=2.31 sumR=   +3.7 DD=  -0.7% (-1.4R) streak= 2 t=+1.19 tr/yr=35
+WALK-FORWARD combined n= 559 win= 39.7% E[R]=+0.075 PF=1.17 sumR=  +42.1 DD= -12.6% (-26.7R) streak= 9 t=+1.38 tr/yr=45
