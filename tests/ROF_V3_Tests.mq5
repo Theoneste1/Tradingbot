@@ -274,33 +274,84 @@ void Append(datetime &a[], datetime &b[])
       a[n + i] = b[i];
   }
 
+//--- Closure intervals of the MetaQuotes-Demo XAUUSD weekly template, as printed by the probe:
+//--- Mon-Fri trade 00:00-23:00, Sat/Sun no session -> daily closure 23:00-24:00, weekend from
+//--- Friday 23:00 to Monday 00:00. Widened by the EA's DST tolerance and merged.
+int TemplateOff(const datetime from, const datetime to, datetime &offF[], datetime &offT[])
+  {
+   datetime rawF[], rawT[];
+   int n = 0;
+   for(datetime d = DayStartOf(from); d <= to; d += 86400)
+     {
+      MqlDateTime st;
+      TimeToStruct(d, st);
+      ArrayResize(rawF, n + 1); ArrayResize(rawT, n + 1);
+      if(st.day_of_week == 0 || st.day_of_week == 6) { rawF[n] = d; rawT[n] = d + 86400; }
+      else                                           { rawF[n] = d + 23 * 3600; rawT[n] = d + 86400; }
+      n++;
+     }
+   return WidenAndMerge(rawF, rawT, n, DST_BREAK_TOLERANCE_SEC, offF, offT);
+  }
+
 void TestDataGapRule()
   {
    datetime tue = D'2025.03.11 00:00', wed = D'2025.03.12 00:00';
    datetime offF[], offT[];
    datetime a[], b[];
-   //--- normal break 00:00-01:00: H4 bar 20:00-24:00 and 00:00-04:00 clean
+   int nOff = TemplateOff(tue - 86400, wed + 2 * 86400, offF, offT);
+   int thr = VAL_MAX_DATA_GAP_MIN * 60;
+
+   //--- legitimate daily break 00:00-01:00 (most weeks): explained by schedule + DST tolerance
    SetTimes(a, tue, 60, 1440, -1, -1); SetTimes(b, wed, 60, 1440, -1, -1); Append(a, b);
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, 0) == 0, "M1: normal daily break is explained");
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, wed, wed + 4 * 3600, offF, offT, 0) == 0, "M1: first bar after the break is clean");
-   //--- DST mismatch week: market closes 23:00, reopens EXACTLY at 00:00
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, nOff) < thr, "M1: legitimate daily break (00:00-01:00) is explained");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, wed, wed + 4 * 3600, offF, offT, nOff) < thr, "M1: first bar after the break is clean");
+   //--- DST mismatch week: break 23:00-00:00 (market reopens exactly at midnight)
    SetTimes(a, tue, 0, 1380, -1, -1); SetTimes(b, wed, 0, 1380, -1, -1); Append(a, b);
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, 0) == 0, "M1: DST-shifted break (23:00-00:00) is explained");
-   //--- weekend + holiday early close (Friday 17:45 -> Monday)
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, nOff) < thr, "M1: DST-shifted break (23:00-00:00) is explained");
+   //--- GENUINE in-session gap crossing midnight: data stops 21:00, resumes 02:00 (session open around it)
+   SetTimes(a, tue, 60, 1260, -1, -1); SetTimes(b, wed, 120, 1440, -1, -1); Append(a, b);
+   int g = LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, nOff);
+   Check(g >= 120 * 60 - 60, "M1: genuine in-session gap crossing midnight is UNEXPLAINED (in-session part 21:00-22:00 + 01:00-02:00)");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, wed, wed + 4 * 3600, offF, offT, nOff) >= thr, "M1: ... and it also flags the bar after midnight");
+   //--- residual: a gap entirely inside the +/-60 min band of the scheduled break is indistinguishable
+   //--- from a DST-shifted break (documented limitation)
+   SetTimes(a, tue, 60, 1350, -1, -1); SetTimes(b, wed, 30, 1440, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 20 * 3600, wed, offF, offT, nOff) < thr, "M1: documented residual - gap 22:30-00:30 inside the break band is not detectable");
+   //--- weekend: Friday close -> Monday open
    datetime fri = D'2025.03.14 00:00', mon = D'2025.03.17 00:00';
-   SetTimes(a, fri, 60, 1065, -1, -1); SetTimes(b, mon, 60, 600, -1, -1); Append(a, b);
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, fri + 16 * 3600, fri + 20 * 3600, offF, offT, 0) == 0, "M1: holiday early close / weekend is explained");
-   //--- thin market: 20-minute holes without ticks
+   nOff = TemplateOff(fri - 86400, mon + 86400, offF, offT);
+   SetTimes(a, fri, 60, 1440, -1, -1); SetTimes(b, mon, 60, 600, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, fri + 20 * 3600, fri + 86400, offF, offT, nOff) < thr, "M1: weekend closure is explained");
+   //--- holiday EARLY CLOSE at 20:45 (Christmas Eve pattern): template says open -> FAIL-SAFE reject
+   SetTimes(a, fri, 60, 1245, -1, -1); SetTimes(b, mon, 60, 600, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, fri + 20 * 3600, fri + 86400, offF, offT, nOff) >= thr, "M1: holiday early close is NOT explained by the weekly template -> bar rejected (fail-safe)");
+   //--- full-day holiday closure (Good Friday pattern): no bar exists that day; Thursday's last bar stays clean
+   datetime thu = D'2025.03.13 00:00';
+   nOff = TemplateOff(thu - 86400, mon + 86400, offF, offT);
+   SetTimes(a, thu, 60, 1440, -1, -1); SetTimes(b, mon, 60, 600, -1, -1); Append(a, b);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, thu + 20 * 3600, thu + 86400, offF, offT, nOff) < thr, "M1: full-day holiday closure does not taint the previous day's last bar");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, mon, mon + 4 * 3600, offF, offT, nOff) < thr, "M1: ... nor the next trading day's first bar");
+   //--- intraday holiday pause (4 July pattern, 383 min): rejected
+   SetTimes(a, tue, 60, 1440, 245, 628);
+   nOff = TemplateOff(tue - 86400, wed + 86400, offF, offT);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 4 * 3600, tue + 8 * 3600, offF, offT, nOff) >= thr, "M1: intraday holiday pause is rejected (fail-safe)");
+   //--- thin market 20-min holes: accepted; genuine 45-min mid-session gap: rejected
    SetTimes(a, tue, 60, 1440, 130, 150);
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue, tue + 4 * 3600, offF, offT, 0) == 20 * 60, "M1: thin-market 20-min hole measured");
-   Check(20 < VAL_MAX_DATA_GAP_MIN, "M1: a 20-min thin-market hole is below the 30-min threshold (accepted)");
-   //--- genuine missing data: 45 minutes inside the session
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue, tue + 4 * 3600, offF, offT, nOff) < thr, "M1: thin-market 20-min hole accepted");
    SetTimes(a, tue, 60, 1440, 600, 645);
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 8 * 3600, tue + 12 * 3600, offF, offT, 0) == 45 * 60, "M1: genuine 45-min mid-session gap is UNEXPLAINED");
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 12 * 3600, tue + 16 * 3600, offF, offT, 0) == 0, "M1: the gap does not taint a neighbouring bar");
-   //--- the same gap inside a broker non-session interval is explained
-   ArrayResize(offF, 1); ArrayResize(offT, 1); offF[0] = tue + 600 * 60; offT[0] = tue + 645 * 60;
-   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 8 * 3600, tue + 12 * 3600, offF, offT, 1) == 0, "M1: gap inside the broker's session break is explained");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 8 * 3600, tue + 12 * 3600, offF, offT, nOff) == 45 * 60, "M1: genuine 45-min mid-session gap is UNEXPLAINED");
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 12 * 3600, tue + 16 * 3600, offF, offT, nOff) == 0, "M1: the gap does not taint a neighbouring bar");
+   //--- a 40-min gap split across two bars (20 + 20) flags BOTH bars
+   SetTimes(a, tue, 60, 1440, 700, 740);
+   Check(LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 8 * 3600, tue + 12 * 3600, offF, offT, nOff) >= thr &&
+         LongestUnexplainedGapSec(a, ArraySize(a), 60, tue + 12 * 3600, tue + 16 * 3600, offF, offT, nOff) >= thr, "M1: a gap split across two bars flags both");
+   //--- merge / widen helper
+   datetime iF[2], iT[2], oF[], oT[];
+   iF[0] = tue + 23 * 3600; iT[0] = wed; iF[1] = wed + 23 * 3600; iT[1] = wed + 86400;
+   Check(WidenAndMerge(iF, iT, 2, 3600, oF, oT) == 2 && oF[0] == tue + 22 * 3600 && oT[0] == wed + 3600, "M1: closure widened by the 60-min DST tolerance");
+   //--- live template on the tester's server: available, and its daily closure has been read
+   datetime rF[], rT[];
+   Check(BrokerOffSessions(tue, wed, rF, rT) > 0, "M1: broker session schedule available in the tester");
    //--- corrupted OHLC is never accepted
    Check(!ValidOHLC(2000, 1999, 1990, 1995), "M1: corrupted OHLC rejected");
   }

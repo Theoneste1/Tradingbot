@@ -202,11 +202,44 @@ class TestDataGapRule(unittest.TestCase):
         t = _day_bars(self.D0, 0, 1380) + _day_bars(self.D1, 0, 1380)
         self.assertTrue(all(_h4_clean(t).values()))
 
-    def test_weekend_and_holiday_early_close_are_clean(self):
+    def test_weekend_is_clean(self):
         fri = MON + 4 * 86400
-        t = _day_bars(fri, 60, 1065)                                          # early close 17:45
+        t = _day_bars(fri, 60, 1440)                                          # normal Friday
         t += _day_bars(MON + 7 * 86400, 60, 600)                              # next Monday
         self.assertTrue(all(_h4_clean(t).values()))
+
+    def test_holiday_early_close_fails_safe(self):
+        # rev3.1: the weekly template has no holidays; an early close (Christmas Eve 20:45 pattern)
+        # is in-session time per schedule -> treated as missing data -> bar rejected (fail-safe)
+        fri = MON + 4 * 86400
+        t = _day_bars(fri, 60, 1245) + _day_bars(MON + 7 * 86400, 60, 600)
+        self.assertFalse(_h4_clean(t)[fri + 20 * 3600])
+
+    def test_full_day_holiday_closure_does_not_taint_neighbours(self):
+        # Good Friday pattern: Thursday normal, Friday closed, Monday normal
+        thu = MON + 3 * 86400
+        t = _day_bars(thu, 60, 1440) + _day_bars(MON + 7 * 86400, 60, 600)
+        flags = _h4_clean(t)
+        self.assertTrue(flags[thu + 20 * 3600] and flags[MON + 7 * 86400])
+
+    def test_genuine_gap_crossing_midnight_is_flagged(self):
+        # rev3.1 (review concern 1): data stops Tue 21:00 and resumes Wed 02:00 while the session
+        # is open around the break -> in-session parts 21:00-22:00 and 01:00-02:00 = 120 min
+        t = _day_bars(self.D0, 60, 1260) + _day_bars(self.D1, 120, 1440)
+        flags = _h4_clean(t)
+        self.assertFalse(flags[self.D0 + 20 * 3600])                          # Tue 20:00-24:00
+        self.assertFalse(flags[self.D1])                                      # Wed 00:00-04:00
+
+    def test_residual_gap_inside_break_band_is_not_detectable(self):
+        # documented limitation: 22:30-00:30 lies inside the +/-60 min band around the scheduled
+        # break and cannot be distinguished from a DST-shifted break
+        t = _day_bars(self.D0, 60, 1350) + _day_bars(self.D1, 30, 1440)
+        self.assertTrue(all(_h4_clean(t).values()))
+
+    def test_intraday_holiday_pause_fails_safe(self):
+        # 4 July pattern: 383-minute pause inside the session -> rejected
+        t = _day_bars(self.D0, 60, 1440, holes=[(245, 628)])
+        self.assertFalse(_h4_clean(t)[self.D0 + 4 * 3600])
 
     def test_thin_market_short_gaps_are_clean(self):
         holes = [(130 + 60 * k, 150 + 60 * k) for k in range(10)]            # 20-min holes, no ticks

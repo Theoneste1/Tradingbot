@@ -8,6 +8,75 @@ The review corrections did not change any hard limit (0.5% risk per trade, 2% da
 
 ---
 
+## R3.1 Final correctness check: midnight gaps and holidays (2026-12-02; not committed)
+
+### Concern 1: midnight-gap handling. **Confirmed defect, fixed.**
+
+**The defect.** Revision 3's `LongestUnexplainedGapSec()` contained:
+
+```
+if(DayStartOf(times[i - 1]) != DayStartOf(times[i]))
+   continue;   // bars on different server days: market closure
+```
+
+This classified **every** gap whose neighbouring bars lie on different server days as a closure, without consulting the schedule. Example: the feed stops at 21:00 and resumes at 02:00. That gap contains about 2 hours of trading time, but it crossed midnight, so it was ignored. The Python engine had the same rule.
+
+**Broker schedule evidence.** [tools/ROF_SessionProbe.mq5](../tools/ROF_SessionProbe.mq5), run in the MetaQuotes-Demo Strategy Tester ([output](../research/results/mt5_rev31_2026-12-02/session_probe/probe_output_MetaQuotes-Demo.txt)):
+- The weekly template from `SymbolInfoSessionTrade()` is **Mon–Fri trade 00:00–23:00, no Sunday session, Saturday 00:00–00:00 (zero length)**.
+- The real M1 data shows the daily break at **00:00–01:00** in normal weeks (2025-03-04/05, 2025-04-02/03) and at **23:00–00:00** in the US/EU DST-mismatch week (2025-03-11/12).
+- So the weekly template is fixed in server time and matches the real break **only in the DST-mismatch weeks**. A strict template check would flag the normal daily break as missing data for most of the year.
+
+**Fix:**
+- The midnight shortcut is removed.
+- A gap is explained only by the broker's **scheduled** closure, widened by exactly the observed one-hour DST shift (`DST_BREAK_TOLERANCE_SEC = 3600`) and merged (`WidenAndMerge()`).
+- The **in-session** part of each gap is measured (`UncoveredSec()`). If it totals 30 minutes or more, every bar it overlaps is flagged.
+- If the broker publishes no schedule, the bar is rejected.
+- **Research uses the same rule:** `rof_data.in_session_segments()` applies the probed template, so in-session = Mon–Fri 01:00–22:00 server time.
+
+**Tests:** both implementations pass:
+- a genuine in-session gap crossing midnight (21:00 → 02:00), flagged in both the bar before and the bar after midnight;
+- the legitimate daily break and the DST-shifted break, both accepted;
+- weekend, holiday and thin-market cases.
+
+| | Result |
+|---|---|
+| MQL5 tests | **103 passed, 0 failed** |
+| Python tests | **28 passed** |
+| MetaEditor (EA and test EA) | 0 errors, 0 warnings |
+
+**Residual (documented, not fixable without date-specific data):** a genuine gap lying entirely inside the ±60-minute band around the scheduled break (in practice 22:00–01:00 server time) can't be told apart from a DST-shifted break, so it is not detected. A test documents this behaviour.
+
+**Impact:**
+- **MT5, default H4, 2025-01 to 2026-11 (A3.1):** identical to rev3: 29 trades, +$501.41 (matching MT5's report), the same 2 rejections. The old shortcut never hid a gap in this data.
+- **Research (stage 8):** 471 flagged H4 bars instead of 294, giving 408 trades at +0.120R (t = 1.92). This was a correctness change, not a performance change; see the caveats in R3, Priority 3.
+
+### Concern 2: what `SymbolInfoSessionTrade()` can establish about holidays. **Limitation, handled fail-safe.**
+
+**What it can do:**
+- Its signature takes an `ENUM_DAY_OF_WEEK`, not a date: `SymbolInfoSessionTrade(symbol, day_of_week, session_index, from, to)`. It returns the **recurring weekly** schedule only.
+- It **cannot** establish date-specific holiday closures, early closes or late openings.
+
+**Verified with the probe** against real M1 data:
+
+| Date | Weekly template says | Real data |
+|---|---|---|
+| Good Friday 2025-04-18 | Open | Closed Thu 23:59 → Mon 01:00 |
+| Christmas Eve 2025-12-24 | Open until 23:00 | Early close at 20:45; a 59-minute pause at 01:06 |
+| New Year's Day 2026 | Open | Closed |
+| 4 July 2025 | Open | A 383-minute pause, 04:05–10:28 |
+
+**Fail-safe behaviour under rev3.1:**
+- Holiday time the template calls "trading" is treated as missing data. A signal bar containing a holiday early close or intraday pause is **rejected**.
+- A **full-day** closure produces no bars that day, and does not affect the neighbouring days' bars (tested).
+- Nothing incomplete is accepted because of a holiday.
+- **Cost:** a few legitimate holiday-session signals are lost; signals are rejected, never wrongly accepted.
+
+**Related limitation that remains** (section 9): the weekend protection also uses the weekly template, so it can't anticipate holiday Friday closures. Holding a position into an unexpected holiday closure is still possible. The data-integrity rule can't prevent this; it only affects entries.
+
+**OneRoyal:** the probe must be run on the OneRoyal terminal to read *their* template and check that their daily break also moves by exactly one hour. If it doesn't, `DST_BREAK_TOLERANCE_SEC` must be reviewed. This is a blocker before demo trading (see the R3 blockers).
+
+---
+
 ## R3. Revision 3: corrections after the final technical review (2026-12-02)
 
 **Baseline preserved.** Revision 2 is kept as git tag `v3-rev2` (commit 5225633) and as [versions/ROF_Gold_Trader_V3_rev2.mq5](../versions/ROF_Gold_Trader_V3_rev2.mq5).
@@ -102,50 +171,67 @@ The review corrections did not change any hard limit (0.5% risk per trade, 2% da
 
 **Root cause.** The rev2 rule compared an H4 bar's M5 bar count with an 8-week median. In the US/EU daylight-saving mismatch weeks the broker's daily break moves by an hour, and in thin markets MT5 creates no bar for a minute without ticks.
 
-**New rule** (`BarDataProblem()` in the EA, `resample(...)["clean"]` in research):
-- A gap in the 1-minute history is **explained** (a market closure) if the bars on either side of it lie on **different server days**, or if it falls entirely inside a non-session interval of the broker's own schedule (`SymbolInfoSessionTrade`). This covers the daily break, weekends, holiday early closes and late opens, and DST-shifted breaks.
-- Any other gap of **at least 30 minutes** within one trading day is **unexplained**, i.e. missing data. The 30-minute threshold was fixed from the data's gap distribution, not from trading results: since 2018 the research data has only about 20 within-day gaps of 20 minutes or more.
+**Rule as of revision 3.1** (`BarDataProblem()` and `LongestUnexplainedGapSec()` in the EA, `resample(...)["clean"]` in research):
+- A gap in the 1-minute history is **explained** (a market closure) only for the time covered by the broker's **scheduled** non-session intervals (`SymbolInfoSessionTrade`, weekly template), widened by **60 minutes on each side** for the DST shift of the daily break. **Crossing midnight explains nothing** (revision 3 treated every midnight-crossing gap as a closure; see R3.1).
+- If the **in-session** part of a gap totals **at least 30 minutes**, it is missing data, and every bar that this in-session part overlaps is flagged. The 30-minute threshold was fixed from the data's gap distribution, not from trading results: since 2018 the research data has only about 20 within-day gaps of 20 minutes or more.
+- The weekly template has no date-specific holidays. Holiday early closes and intraday holiday pauses are therefore treated as missing data, and the signal is **rejected (fail-safe)**. If the broker publishes no schedule at all, the bar is rejected.
 - The H4 bar's **OHLC must equal the aggregate of its M1 bars**, which detects partly synchronised or corrupted history.
 - Invalid OHLC is **never** accepted, and missing M1 history means rejection.
 - The signal bar must be clean; at most 3 channel bars may have gaps; corrupted channel bars are never tolerated.
 
 **A defect caught during this work, before release:** the first version classified a gap that *starts* exactly at 00:00 as within one day. That would have flagged the normal daily break as missing data. It is fixed in both the EA and research, with a regression test.
 
-**Tests:**
-- 6 Python tests (normal break, DST-shifted break at exactly midnight, weekend and holiday early close, thin-market 20-minute holes, a genuine 45-minute gap, a gap spanning two bars);
-- 9 MQL5 checks (the same cases plus a gap inside the broker's session break, and corrupted OHLC).
+**Tests (revision 3.1):**
+- **11 Python tests:**
+  - legitimate daily break;
+  - DST-shifted break;
+  - weekend;
+  - **genuine in-session gap crossing midnight**;
+  - holiday early close rejected (fail-safe);
+  - full-day holiday closure that doesn't affect neighbouring bars;
+  - intraday holiday pause rejected;
+  - thin-market 20-minute holes accepted;
+  - a genuine 45-minute gap;
+  - a gap spanning two bars;
+  - the documented residual (a gap inside the break band).
+- **17 MQL5 checks:** the same cases, plus the widen/merge helper, the live broker schedule being available in the tester, and corrupted OHLC.
 
-**MT5 run A3** (default H4, 2025-01-02 to 2026-11-30, 79% real ticks):
+**MT5 run A3** (default H4, 2025-01-02 to 2026-11-30, 79% real ticks; rerun with revision 3.1 as **A3.1** with identical results: 29 trades, +$501.41, the same 2 rejections):
 - **2** data-integrity rejections, down from 26 in rev2, with **0** in DST-mismatch windows.
 - The two left are a 33-minute gap on 2025-09-22 and a 59-minute gap on 2025-12-24 (a holiday session). They may be genuine feed gaps or holiday pauses; both were rejected, the conservative choice.
 
-**Research rerun** ([stage8](../research/results/stage8_rev3_data_rule_and_swap.txt)): 294 H4 bars are flagged, versus 875 under the rev2 rule.
+**Research rerun:** [stage8 rev3.1](../research/results/stage8_rev31_schedule_gap_rule_and_swap.txt); superseded: [stage8 rev3](../research/results/stage8_rev3_data_rule_and_swap.txt).
 
-| Rule | Trades | E[R] | t | In-sample / out-of-sample E[R] |
-|---|---|---|---|---|
-| rev2 count rule | 362 | +0.116 | 1.73 | — |
-| **rev3 gap rule (now validated)** | **417** | **+0.099** | **1.62** | +0.097 / +0.101 |
+| Rule | H4 bars flagged | Trades | E[R] | t | In-sample / out-of-sample E[R] |
+|---|---|---|---|---|---|
+| rev2 count rule | 875 | 362 | +0.116 | 1.73 | +0.130 / +0.103 |
+| rev3 midnight-shortcut rule (superseded) | 294 | 417 | +0.099 | 1.62 | +0.097 / +0.101 |
+| **rev3.1 schedule rule (validated)** | **471** | **408** | **+0.120** | **1.92** | **+0.117 / +0.123** |
 
-The new rule is slightly weaker in E[R] and was adopted for correctness, not performance.
+Each rule change was made for correctness, not performance. The rev3.1 figures are **not** an improvement in the edge to rely on:
+- t = 1.92 is still not significant at 5%;
+- research applies the MetaQuotes-Demo schedule to a third-party dataset whose broker is unknown;
+- the in-sample/out-of-sample split has been seen many times by now.
 
 ### Priority 4: swap in research (implemented; profitability depends on OneRoyal's rates)
 
 **Engine:** `Cost(swap_long, swap_short, triple_dow)` charges swap at each Monday–Friday server-midnight rollover, with Wednesday triple, so a full week is 7 nights. Swap is included in floating equity, and therefore in the daily-limit check. 4 Python tests cover it.
 
-**Scenarios** (validated configuration, rev3 data rule, 2009-06 to 2025-09; USD per 1.00 lot per night, negative = cost):
+**Scenarios** (validated configuration, **rev3.1** data rule, 2009-06 to 2025-09; USD per 1.00 lot per night, negative = cost):
 
 | Long, short swap | E[R] base | t | Mean swap per trade | E[R] stress |
 |---|---|---|---|---|
-| 0, 0 | +0.099 | 1.62 | 0 | +0.074 |
-| −25, +5 | +0.078 | 1.29 | −0.021R | +0.053 |
-| −50, 0 | +0.050 | 0.84 | −0.049R | +0.026 |
-| −75, −10 | +0.019 | 0.32 | −0.080R | −0.005 |
-| −100, −20 | −0.012 | −0.21 | −0.111R | −0.036 |
+| 0, 0 | +0.120 | 1.92 | 0 | +0.089 |
+| −25, +5 | +0.098 | 1.59 | −0.021R | +0.068 |
+| −50, 0 | +0.070 | 1.15 | −0.049R | +0.040 |
+| −75, −10 | +0.039 | 0.64 | −0.081R | +0.009 |
+| −100, −20 | +0.007 | 0.12 | −0.112R | −0.022 |
+| −150, −30 | −0.049 | −0.83 | −0.169R | −0.078 |
 
-**Break-even long swap:** about **−101** USD per lot per night with base costs, and **−76** with stress costs.
+**Break-even long swap:** about **−121** USD per lot per night with base costs, and **−91** with stress costs. Under the rev3 rule these were −101 and −76.
 
 **Conclusion:**
-- **The edge stays positive only if OneRoyal's long gold swap is milder than about −$75 to −$100 per lot per night, and it is never statistically significant.**
+- **The edge stays positive only if OneRoyal's long gold swap is milder than about −$90 to −$120 per lot per night, and it is never statistically significant.** Swap of −$50 already removes about 40% of it.
 - In the MetaQuotes-Demo MT5 run, swap averaged −$10.97 over 29 trades (about −0.01R per trade).
 - **OneRoyal's rates are unknown.** The EA now prints `SYMBOL_SWAP_LONG/SHORT`, the swap mode and the triple-swap day at start-up; read them on the demo before drawing any conclusion.
 - *Simplification:* a constant USD swap is used over 2009–2025, although real swaps vary with interest rates and the gold price.
@@ -174,9 +260,9 @@ The EA's planned risk still excludes swap. Adding accrued swap to the stop check
 | Test | Result |
 |---|---|
 | MetaEditor: `ROF_Gold_Trader_V3.mq5`, `tests/ROF_V3_Tests.mq5`, `tests/ROF_V3_ReopenScenario.mq5` | 0 errors, 0 warnings each (confirmed in metaeditor.log) |
-| MQL5 unit and regression tests (Strategy Tester) | **95 passed, 0 failed** |
+| MQL5 unit and regression tests (Strategy Tester) | 95 passed in rev3; **103 passed, 0 failed in rev3.1** |
 | H1 reopen scenario on real ticks | **7 passed, 0 failed** |
-| Python research tests | **23 passed** |
+| Python research tests | 23 in rev3; **28 passed in rev3.1** |
 | A3: default H4 backtest; trades.csv vs MT5 report | 29 trades, +$501.41 in both |
 | B3: news filter on in the tester | 0 trades; 57 entries rejected "news calendar not verified" |
 
@@ -197,6 +283,7 @@ These can't be completed in the Strategy Tester:
 - **H1, H2 and M1 are corrected, and their regression tests pass.**
 - **Before *controlled demo trading*:**
   - **calibrate the H1 inputs** on OneRoyal (items 1–2 above);
+  - **run `tools/ROF_SessionProbe.mq5` on OneRoyal** (R3.1): confirm their weekly session template and that their daily break moves by exactly one hour with daylight saving; otherwise review `DST_BREAK_TOLERANCE_SEC`;
   - **read OneRoyal's swap rates** and rerun stage 8 with them: if the long swap is around −$75 per lot per night or worse, the researched edge is gone;
   - **pass the live restart and news tests** (items 3–4) with no trading, or with minimum size.
 - **Not blockers for demo trading, but unresolved:** the edge is weak (t ≈ 1.6); there are few trades on $10k at 0.5% risk; holiday Fridays are not handled; and broker-side reopen stop-outs remain possible.
@@ -310,7 +397,7 @@ Until all six exist, the setting may only run with `InpAllowUnvalidatedConfig` s
 
 These rejections appear in `decisions.csv` and `diagnostics.csv` as `data integrity`. Run A rejected 26 signals this way.
 
-**Known false positive:** in the weeks when US and EU daylight-saving changes don't line up, the broker's daily break moves by an hour. A legitimate H4 bar can then have 36 M5 bars instead of 48, and gets rejected. This only removes trades; it never adds risk. It is documented as unresolved.
+**Known false positive (revision 2; superseded: fixed in R3 and corrected again in R3.1):** in the weeks when US and EU daylight-saving changes don't line up, the broker's daily break moves by an hour. A legitimate H4 bar can then have 36 M5 bars instead of 48, and gets rejected. This only removes trades; it never adds risk. It is documented as unresolved.
 
 **Data source and limitations:** see section 2. The data is third-party M5 bars of unverified origin, with no spread column and an incomplete 2025.
 
@@ -715,7 +802,13 @@ Reports, CSVs and the MT5 HTML reports are in [research/results/](../research/re
 8. **Restart during a trading day.** The persistence functions are unit-tested in the tester (baseline, latched limit, risk record, emergency state). A **real terminal restart** with an open position, or after the limit has been hit, has **not been exercised**. It must be tested manually on the demo account.
 9. **Entry timing.** The research entered at the first M5 bar after the H4 close. The EA allows a 15-minute window, so a spread rejection can be retried. This is a small, documented difference.
 10. **Partial fills** never happen in the Strategy Tester. Partial-fill handling is verified only at the level of its functions (planned-loss scaling, cancelling the unfilled remainder in code review). Real partial fills have not been observed.
-11. **Data-integrity false positives.** When the US and EU daylight-saving changes don't line up, the broker's daily break shifts and legitimate H4 bars look incomplete. This suppresses signals (26 in run A), so the EA trades less, never more. A fix would derive the expected bar count from the broker's session schedule. It is not implemented.
+11. **Data-integrity limits** (updated for R3.1).
+   - The rev2 DST false positives are **fixed** (R3: 26 → 2 rejections).
+   - The midnight-gap defect is **fixed** (R3.1).
+   - **Remaining:**
+     - holiday early closes and intraday holiday pauses are rejected fail-safe, because the weekly session template has no holidays;
+     - a genuine gap lying entirely within ±60 minutes of the scheduled daily break can't be detected;
+     - the 60-minute DST tolerance was verified on MetaQuotes-Demo only and must be confirmed on OneRoyal with `tools/ROF_SessionProbe.mq5`.
 12. **Engine and MT5 differences.** The engine checks once per M5 bar where MT5 checks every tick, models spread rather than recording it, and does not simulate deposits, swap, margin, requotes or partial fills. It enters on the first M5 bar (the EA has a 15-minute window), and judges bar completeness against a whole-dataset median (the EA uses the last 8 weeks).
 13. **Test coverage.** The tests confirm the behaviour of specific functions and three scenarios. They are not a proof that the EA is correct in every broker situation.
 14. **Not done:** a OneRoyal forward test, a live restart test, a live news-filter test, observing a real partial fill, and a Monte Carlo test on MT5 trade lists.

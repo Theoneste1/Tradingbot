@@ -2375,48 +2375,101 @@ int CheckSignal(double &atr, datetime &setupTime, string &detail)
 //| break moves by one hour) and in thin markets (MT5 builds no bar   |
 //| for a minute without ticks). rev3 instead looks for GAPS in the   |
 //| 1-minute history and classifies each one:                        |
-//|  * EXPLAINED (normal market closure): the gap crosses a server-  |
-//|    day boundary (daily break, weekend, holiday early close / late|
-//|    open, DST-shifted break) or lies inside a non-session interval|
-//|    of the broker's own schedule (SymbolInfoSessionTrade);        |
-//|  * UNEXPLAINED (genuine missing data): any other gap of at least |
-//|    InpMaxDataGapMin minutes inside one trading day.              |
+//|  * EXPLAINED (normal market closure): only the time covered by   |
+//|    the broker's non-session intervals (SymbolInfoSessionTrade,    |
+//|    weekly template) widened by 60 min on each side for the DST    |
+//|    shift of the daily break (rev3.1: crossing midnight no longer  |
+//|    explains anything);                                            |
+//|  * UNEXPLAINED (missing data): in-session time of a gap totalling |
+//|    >= InpMaxDataGapMin minutes; every bar it overlaps is flagged. |
+//|  The weekly template has NO date-specific holidays: holiday early |
+//|  closes / pauses are therefore treated as missing data and the    |
+//|  signal is rejected (fail-safe). No published schedule = reject.  |
 //| In addition the signal-TF bar's OHLC must equal the aggregate of |
 //| its M1 bars (detects partly synchronised / corrupted history),   |
 //| and every OHLC must be valid. Missing M1 history = reject.       |
 //+------------------------------------------------------------------+
-//--- Longest UNEXPLAINED gap (seconds) overlapping [barStart, barEnd). Pure function.
+//--- Rev3.1: a gap is explained ONLY by the broker's session schedule (non-session time),
+//--- widened by DST_BREAK_TOLERANCE_SEC on each side because the weekly template is fixed in
+//--- server time while the real daily break moves by one hour with US/EU daylight saving
+//--- (verified on MetaQuotes-Demo: template break 23:00-24:00, real break 00:00-01:00 in most
+//--- weeks and 23:00-00:00 in the DST-mismatch weeks). Crossing midnight explains nothing.
+#define DST_BREAK_TOLERANCE_SEC 3600
+
+//--- Merge intervals after widening each by tol seconds on both sides (pure; arrays sorted by start)
+int WidenAndMerge(const datetime &inF[], const datetime &inT[], const int n, const int tol,
+                  datetime &outF[], datetime &outT[])
+  {
+   ArrayResize(outF, 0);
+   ArrayResize(outT, 0);
+   int m = 0;
+   for(int i = 0; i < n; i++)
+     {
+      datetime a = inF[i] - tol, b = inT[i] + tol;
+      if(m > 0 && a <= outT[m - 1])
+        {
+         if(b > outT[m - 1]) outT[m - 1] = b;
+         continue;
+        }
+      ArrayResize(outF, m + 1); ArrayResize(outT, m + 1);
+      outF[m] = a; outT[m] = b; m++;
+     }
+   return m;
+  }
+
+//--- In-session (uncovered) seconds of [gs, ge) given merged closure intervals; also reports
+//--- whether any uncovered part overlaps [barStart, barEnd). Pure function.
+int UncoveredSec(const datetime gs, const datetime ge, const datetime &offF[], const datetime &offT[], const int nOff,
+                 const datetime barStart, const datetime barEnd, bool &overlapsBar)
+  {
+   overlapsBar = false;
+   int total = 0;
+   datetime cur = gs;
+   for(int k = 0; k <= nOff && cur < ge; k++)
+     {
+      datetime segEnd = (k < nOff) ? (datetime)MathMin((long)offF[k], (long)ge) : ge;
+      if(segEnd > cur)
+        {
+         total += (int)(segEnd - cur);                         // uncovered = in-session time
+         if(cur < barEnd && segEnd > barStart)
+            overlapsBar = true;
+        }
+      if(k < nOff)
+         cur = (datetime)MathMax((long)cur, (long)offT[k]);
+     }
+   return total;
+  }
+
+//--- Largest UNEXPLAINED gap (its in-session seconds) whose in-session part overlaps the bar.
 //--- times[]: ascending open times of bars of length barSec (sentinels allowed).
+//--- offF/offT: merged, widened broker closure intervals. Pure function.
 int LongestUnexplainedGapSec(const datetime &times[], const int n, const int barSec,
                              const datetime barStart, const datetime barEnd,
-                             const datetime &offFrom[], const datetime &offTo[], const int nOff)
+                             const datetime &offF[], const datetime &offT[], const int nOff)
   {
    int longest = 0;
    for(int i = 1; i < n; i++)
      {
       datetime gs = times[i - 1] + barSec;
       datetime ge = times[i];
-      if(ge <= gs || ge <= barStart || gs >= barEnd)
-         continue;                                   // no gap, or no overlap with the bar
-      if(DayStartOf(times[i - 1]) != DayStartOf(times[i]))
-         continue;                                   // bars on different server days: market closure
-      bool off = false;
-      for(int k = 0; k < nOff && !off; k++)
-         if(gs >= offFrom[k] && ge <= offTo[k])
-            off = true;                              // inside the broker's non-session time
-      if(off)
+      if(ge <= gs)
          continue;
-      longest = MathMax(longest, (int)(ge - gs));
+      bool overlaps = false;
+      int  inSession = UncoveredSec(gs, ge, offF, offT, nOff, barStart, barEnd, overlaps);
+      if(overlaps)
+         longest = MathMax(longest, inSession);
      }
    return longest;
   }
 
-//--- Broker non-session intervals (from the weekly session schedule) for the days in [from, to]
+//--- Raw broker non-session intervals (weekly template, server time) for the days in [from, to].
+//--- Returns -1 if the broker publishes no trading session at all (cannot verify -> fail safe).
 int BrokerOffSessions(const datetime from, const datetime to, datetime &offFrom[], datetime &offTo[])
   {
    ArrayResize(offFrom, 0);
    ArrayResize(offTo, 0);
-   int n = 0;
+   int  n = 0;
+   bool anySession = false;
    for(datetime d = DayStartOf(from); d <= to; d += 86400)
      {
       MqlDateTime st;
@@ -2427,6 +2480,9 @@ int BrokerOffSessions(const datetime from, const datetime to, datetime &offFrom[
         {
          if(!SymbolInfoSessionTrade(_Symbol, (ENUM_DAY_OF_WEEK)st.day_of_week, i, sFrom, sTo))
             break;
+         if((long)sTo <= (long)sFrom)
+            continue;                                         // zero-length session (e.g. SAT 00:00-00:00)
+         anySession = true;
          datetime a = d + (datetime)((long)sFrom % 86400);
          datetime b = d + (datetime)MathMin((long)sTo, 86400);
          if(a > cursor)
@@ -2442,7 +2498,7 @@ int BrokerOffSessions(const datetime from, const datetime to, datetime &offFrom[
          offFrom[n] = cursor; offTo[n] = d + 86400; n++;
         }
      }
-   return n;
+   return anySession ? n : -1;
   }
 
 //--- Check one signal-TF bar. Returns "" if clean, otherwise the problem.
@@ -2470,8 +2526,11 @@ string BarDataProblem(const int shift)
    for(int i = 0; i < n; i++)
       tt[i + 1] = r[i].time;
    tt[n + 1] = wTo;
-   datetime offF[], offT[];
-   int nOff = BrokerOffSessions(wFrom, wTo, offF, offT);
+   datetime rawF[], rawT[], offF[], offT[];
+   int nRaw = BrokerOffSessions(wFrom - 86400, wTo + 86400, rawF, rawT);
+   if(nRaw < 0)
+      return StringFormat("bar %s: broker publishes no trading-session schedule - data completeness cannot be verified", tag);
+   int nOff = WidenAndMerge(rawF, rawT, nRaw, DST_BREAK_TOLERANCE_SEC, offF, offT);
    int gap = LongestUnexplainedGapSec(tt, n + 2, 60, bt, bt + sec, offF, offT, nOff);
    if(gap >= InpMaxDataGapMin * 60)
       return StringFormat("bar %s: unexplained data gap of %d min inside a trading session", tag, gap / 60);

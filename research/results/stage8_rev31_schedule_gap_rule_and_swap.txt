@@ -1,0 +1,21 @@
+DATA INTEGRITY: {'input_bars': 1134576, 'out_of_order': 0, 'bad_price': 0, 'bad_ohlc': 0, 'off_grid': 0, 'duplicates_conflicting': 0, 'duplicates': 0, 'in_session_gaps': 1095, 'missing_bars_in_session': 9139, 'largest_gap': '2025-07-03T03:00:00 -> 2025-07-03T12:10:00', 'price_jumps_flagged': 2, 'output_bars': 1134576}
+H4 bars flagged: rev2 count rule incomplete = 875 | rev3 gap rule unclean = 471 of 25238
+
+=== data rule comparison (base costs, no swap, daily-budget gate on) ===
+rule=count full n= 362 win= 43.6% E[R]=+0.116 PF=1.27 sumR=  +42.1 DD= -10.4% (-21.8R) streak= 6 t=+1.73 tr/yr=23 | skipped daily_budget=0
+rule=count IS   n= 180 win= 41.7% E[R]=+0.130 PF=1.30 sumR=  +23.4 DD=  -3.6% (-7.4R) streak= 6 t=+1.32 tr/yr=21 | skipped daily_budget=0
+rule=count OOS  n= 182 win= 45.6% E[R]=+0.103 PF=1.25 sumR=  +18.8 DD= -10.4% (-21.8R) streak= 5 t=+1.13 tr/yr=24 | skipped daily_budget=0
+rule=gap   full n= 408 win= 44.6% E[R]=+0.120 PF=1.29 sumR=  +48.8 DD=  -7.4% (-15.2R) streak= 6 t=+1.92 tr/yr=26 | skipped daily_budget=0
+rule=gap   IS   n= 214 win= 43.9% E[R]=+0.117 PF=1.28 sumR=  +25.0 DD=  -3.1% (-6.3R) streak= 6 t=+1.34 tr/yr=25 | skipped daily_budget=0
+rule=gap   OOS  n= 194 win= 45.4% E[R]=+0.123 PF=1.29 sumR=  +23.8 DD=  -7.4% (-15.2R) streak= 5 t=+1.37 tr/yr=26 | skipped daily_budget=0
+
+=== swap scenarios, validated config, rev3 data rule, 2009-06..2025-09 ===
+(long, short) USD/lot/night | base: n, E[R], mean swap R | stress: E[R]
+(    0,   0) | n=408 E[R]=+0.120 t=+1.92 swapR=+0.000 | stress E[R]=+0.089 t=+1.44
+(  -25,   5) | n=408 E[R]=+0.098 t=+1.59 swapR=-0.021 | stress E[R]=+0.068 t=+1.11
+(  -50,   0) | n=408 E[R]=+0.070 t=+1.15 swapR=-0.049 | stress E[R]=+0.040 t=+0.66
+(  -75, -10) | n=408 E[R]=+0.039 t=+0.64 swapR=-0.081 | stress E[R]=+0.009 t=+0.15
+( -100, -20) | n=408 E[R]=+0.007 t=+0.12 swapR=-0.112 | stress E[R]=-0.022 t=-0.37
+( -150, -30) | n=408 E[R]=-0.049 t=-0.83 swapR=-0.169 | stress E[R]=-0.078 t=-1.33
+break-even long swap (base costs, short swap 0): about -121 USD per lot per night
+break-even long swap (stress costs, short swap 0): about -91 USD per lot per night

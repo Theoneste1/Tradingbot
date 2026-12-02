@@ -114,6 +114,31 @@ def load_clean(fname, start_year=2009, verbose=True):
     return d
 
 
+# Broker session template used by the data-integrity rule (server time). Taken from the
+# MetaQuotes-Demo XAUUSD weekly schedule (SymbolInfoSessionTrade probe, 2026-12-02):
+# Mon-Fri trading 00:00-23:00, no Saturday/Sunday session. The real daily break is
+# 00:00-01:00 in most weeks and 23:00-00:00 in US/EU DST-mismatch weeks, so the scheduled
+# closure is widened by 60 min on each side (EA: DST_BREAK_TOLERANCE_SEC). Result:
+# in-session = Monday..Friday, 01:00-22:00 server time. The template has NO holidays.
+SESSION_TRADE = (0, 23 * 3600)        # Mon-Fri trade session, seconds from midnight
+DST_TOLERANCE = 3600
+
+
+def in_session_segments(a, z):
+    """Parts of [a, z) that fall in widened-schedule trading time (epoch seconds)."""
+    out = []
+    lo, hi = SESSION_TRADE[0] + DST_TOLERANCE, SESSION_TRADE[1] - DST_TOLERANCE
+    day = a // 86400
+    while day * 86400 < z:
+        if (day + 3) % 7 <= 4:                                # Monday..Friday
+            s = max(a, day * 86400 + lo)
+            e = min(z, day * 86400 + hi)
+            if e > s:
+                out.append((s, e))
+        day += 1
+    return out
+
+
 def resample(b, sec, complete_frac=0.8, base_sec=300, max_gap_min=30):
     """Aggregate bars to a higher timeframe.
 
@@ -135,20 +160,23 @@ def resample(b, sec, complete_frac=0.8, base_sec=300, max_gap_min=30):
         "n": (end - idx).astype(np.int64),
     }
     out["tc"] = out["t"] + sec
-    # rev3 rule (mirrors the EA's BarDataProblem): a bar is "clean" unless an UNEXPLAINED
-    # gap overlaps it = a gap of >= max_gap_min between consecutive base bars that stays
-    # inside one server day. Gaps crossing a server-day boundary are market closures
-    # (daily break, weekend, holiday early close / late open, DST-shifted break).
+    # rev3.1 rule (mirrors the EA's BarDataProblem / LongestUnexplainedGapSec): a gap is
+    # explained ONLY by the broker's scheduled closure, widened by the 60-min DST tolerance.
+    # Crossing midnight explains nothing. In-session gap time totalling >= max_gap_min
+    # flags every bar that its in-session part overlaps.
     out["clean"] = np.ones(len(idx), bool)
     bt = b["t"]
     gs = bt[:-1] + base_sec
     ge = bt[1:]
-    # bars on either side of the gap lie on the same server day -> not a market closure
-    unexpl = ((ge - gs) >= max_gap_min * 60) & ((bt[:-1] // 86400) == (bt[1:] // 86400))
-    for a, z in zip(gs[unexpl], ge[unexpl]):
-        k0 = np.searchsorted(out["t"], a // sec * sec)
-        k1 = np.searchsorted(out["t"], (z - 1) // sec * sec, side="right")
-        out["clean"][k0:k1] = False
+    cand = (ge - gs) >= max_gap_min * 60           # only gaps long enough can qualify
+    for a, z in zip(gs[cand], ge[cand]):
+        segs = in_session_segments(int(a), int(z))
+        if sum(e - s for s, e in segs) < max_gap_min * 60:
+            continue
+        for s, e in segs:
+            k0 = np.searchsorted(out["t"], s // sec * sec)
+            k1 = np.searchsorted(out["t"], (e - 1) // sec * sec, side="right")
+            out["clean"][k0:k1] = False
     if sec <= base_sec:
         out["complete"] = np.ones(len(idx), bool)
         return out
