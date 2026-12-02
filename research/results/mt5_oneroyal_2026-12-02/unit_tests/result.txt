@@ -1,0 +1,34 @@
+LD	0	08:53:59.220	Core 01	XAUUSDs: symbol synchronized, 3720 bytes of symbol info received
+DE	0	08:53:59.220	Core 01	XAUUSDs: load 4.33 Mb of history data to synchronize in 0:00:00.104
+JN	0	08:53:59.220	Core 01	XAUUSDs: history synchronized from 2025.01.02 to 2026.11.04
+MH	0	08:53:59.220	Core 01	XAUUSDs,M5: history cache allocated for 130776 bars and contains 129952 bars from 2025.01.02 01:00 to 2026.10.30 23:50
+PO	0	08:53:59.220	Core 01	XAUUSDs,M5: history begins from 2025.01.02 01:00
+IH	0	08:53:59.220	Core 01	XAUUSDs,M5 (OneRoyal-Demo): 1 minutes OHLC ticks generating
+GQ	0	08:53:59.220	Core 01	XAUUSDs,M5: testing of Experts\ROF\tests\ROF_V3_Tests.ex5 from 2026.11.02 00:00 to 2026.11.04 00:00 started with inputs:
+KJ	0	08:53:59.220	Core 01	  Risk management=
+OM	0	08:53:59.220	Core 01	  Execution=
+JR	0	08:53:59.220	Core 01	  Session and weekend protection (broker server time)=
+IR	0	08:53:59.220	Core 01	  Symbol=
+QK	0	08:53:59.220	Core 01	  Strategy (H4 trend breakout - defaults are the ONLY validated c=
+CF	0	08:53:59.220	Core 01	  News filter (MT5 economic calendar - live terminal only)=
+KE	0	08:53:59.220	Core 01	  Reporting=
+EL	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] EMERGENCY CLOSE record for position #777777 cleared: position is no longer open
+LO	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] NEWS FILTER NOT VERIFIED: economic calendar is not available in the Strategy Tester - ALL ENTRIES BLOCKED (set InpUseNewsFilter=false for backtests; results then have NO news protection)
+MN	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAY BASELINE 2026.11.02 reconstructed: 10000.00 (current equity 10000.00) | current-equity fallback (UNRELIABLE - new entries blocked, daily-limit latch suspended) | reconstruction gave a non-positive value; current equity used for protection only; 
+FQ	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] FAIL-CLOSED: no new entries until the baseline is reliable (reconstruction retried every 60 s; a live baseline is captured at the next server day)
+DF	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAILY LIMIT CHECK SUSPENDED: loss vs UNRELIABLE baseline = 4.76% (limit 2.00%) - not latched; new entries are blocked until the baseline is reliable; open positions keep their stop loss | reconstruction gave a non-positive value; current equity used for protection only; 
+RD	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAY BASELINE now reliable: 10000.00 (reconstruction complete) | recalculated daily loss = 0.00% (limit 2.00%) | cash flow 0.00
+ED	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAILY LOSS LIMIT HIT | loss=2.91% (limit 2.00%) | baseline=10300.00 (reconstructed from history (complete)) cash flow=0.00 equity=10000.00 | spread 28 pts | no new entries until next server day
+RF	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] CASH FLOW since baseline: 10000.00 (deposits, withdrawals, credit, bonus and corrections are excluded from daily P/L)
+HM	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAY BASELINE 2026.11.02 reloaded after restart: 10500.00 (method: reconstructed from history (INCOMPLETE - new entries blocked), baseline time 2026.11.02 00:00:00) | limit hit=yes
+ES	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAILY LIMIT LATCH saved on an UNRELIABLE baseline discarded - it will be re-evaluated against a reliable baseline (entries stay blocked until then)
+HJ	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] CASH FLOW since baseline: 10000.00 (deposits, withdrawals, credit, bonus and corrections are excluded from daily P/L)
+DR	0	08:53:59.220	Core 01	2026.11.02 00:00:00   [ROF] DAY BASELINE 2026.11.02 reloaded after restart: 10300.00 (method: reconstructed from history (complete), baseline time 2026.11.02 00:00:00) | limit hit=yes
+RE	0	08:53:59.220	Core 01	2026.11.02 00:00:00   ROF V3 TESTS: 103 passed, 0 failed
+KR	0	08:53:59.220	Core 01	final balance 10000.00 USD
+NG	0	08:53:59.220	Core 01	XAUUSDs,M5: 11024 ticks, 552 bars generated. Environment synchronized in 0:00:00.122. Test passed in 0:00:00.093.
+LK	0	08:53:59.220	Core 01	XAUUSDs,M5: total time from login to stop testing 0:00:00.215 (including 0:00:00.122 for history data synchronization)
+LG	0	08:53:59.220	Core 01	130 Mb memory used including 7 Mb of history data, 64 Mb of tick data
+IG	0	08:53:59.220	Core 01	log file "C:\Users\user\AppData\Roaming\MetaQuotes\Tester\D0E8209F77C8CF37AD8BF550E51FF075\Agent-127.0.0.1-3000\logs\20261202.log" written
+ER	0	08:53:59.227	Tester	automatic testing finished
+QM	0	08:53:59.227	Core 01	connection closed

@@ -1,0 +1,31 @@
+DATA INTEGRITY: {'input_bars': 1134576, 'out_of_order': 0, 'bad_price': 0, 'bad_ohlc': 0, 'off_grid': 0, 'duplicates_conflicting': 0, 'duplicates': 0, 'in_session_gaps': 1095, 'missing_bars_in_session': 9139, 'largest_gap': '2025-07-03T03:00:00 -> 2025-07-03T12:10:00', 'price_jumps_flagged': 2, 'output_bars': 1134576}
+daily-limit events (2% incl. floating, positions closed): 0
+WITH LOT SIZING ($10k start, 0.01 min lot, 1.00 max): n= 414 win= 43.7% E[R]=+0.100 PF=1.24 sumR=  +41.5 DD=  -8.3% (-17.1R) streak= 9 t=+1.64 tr/yr=26 | skipped below min lot: 6 | final equity: 12028.12
+H4-55 2009-06..2025-09 base   n= 417 win= 43.6% E[R]=+0.099 PF=1.23 sumR=  +41.3 DD=  -8.3% (-17.1R) streak= 9 t=+1.62 tr/yr=26
+H4-55 2009-06..2025-09 stress n= 417 win= 43.2% E[R]=+0.074 PF=1.17 sumR=  +31.0 DD=  -8.9% (-18.4R) streak= 9 t=+1.23 tr/yr=26
+MC: {'dd_median': -7.8, 'dd_p5': -14.27, 'ret_p5': -0.93, 'ret_median': 21.87, 'p_loss': 5.98}
+2009 n=  16 win= 37.5% E[R]=+0.064 PF=1.15 sumR=   +1.0 DD=  -1.0% (-2.0R) streak= 3 t=+0.22 tr/yr=28 | median stop $12.7/oz, tradable at $50 risk: 100%
+2010 n=  26 win= 38.5% E[R]=-0.202 PF=0.49 sumR=   -5.2 DD=  -3.8% (-7.7R) streak= 7 t=-1.56 tr/yr=29 | median stop $12.2/oz, tradable at $50 risk: 100%
+2011 n=  31 win= 48.4% E[R]=+0.101 PF=1.27 sumR=   +3.1 DD=  -1.7% (-3.4R) streak= 4 t=+0.45 tr/yr=34 | median stop $16.6/oz, tradable at $50 risk: 97%
+2012 n=  19 win= 42.1% E[R]=+0.192 PF=1.47 sumR=   +3.7 DD=  -1.0% (-2.0R) streak= 3 t=+0.67 tr/yr=21 | median stop $16.3/oz, tradable at $50 risk: 100%
+2013 n=  26 win= 46.2% E[R]=+0.399 PF=1.99 sumR=  +10.4 DD=  -2.2% (-4.4R) streak= 5 t=+1.29 tr/yr=29 | median stop $19.7/oz, tradable at $50 risk: 100%
+2014 n=  24 win= 37.5% E[R]=+0.143 PF=1.28 sumR=   +3.4 DD=  -1.5% (-2.9R) streak= 3 t=+0.44 tr/yr=27 | median stop $12.8/oz, tradable at $50 risk: 100%
+2015 n=  26 win= 42.3% E[R]=-0.059 PF=0.87 sumR=   -1.5 DD=  -2.7% (-5.4R) streak= 4 t=-0.27 tr/yr=28 | median stop $11.9/oz, tradable at $50 risk: 100%
+2016 n=  22 win= 45.5% E[R]=+0.273 PF=1.77 sumR=   +6.0 DD=  -1.6% (-3.2R) streak= 4 t=+0.90 tr/yr=25 | median stop $14.4/oz, tradable at $50 risk: 100%
+2017 n=  27 win= 44.4% E[R]=+0.008 PF=1.02 sumR=   +0.2 DD=  -1.9% (-3.8R) streak= 4 t=+0.04 tr/yr=28 | median stop $9.8/oz, tradable at $50 risk: 100%
+2018 n=  25 win= 32.0% E[R]=-0.174 PF=0.68 sumR=   -4.4 DD=  -2.6% (-5.1R) streak= 5 t=-0.72 tr/yr=25 | median stop $9.0/oz, tradable at $50 risk: 100%
+2019 n=  22 win= 40.9% E[R]=+0.333 PF=1.70 sumR=   +7.3 DD=  -1.8% (-3.6R) streak= 3 t=+0.91 tr/yr=22 | median stop $10.5/oz, tradable at $50 risk: 100%
+2020 n=  24 win= 45.8% E[R]=+0.358 PF=1.87 sumR=   +8.6 DD=  -1.5% (-3.0R) streak= 3 t=+1.14 tr/yr=25 | median stop $20.0/oz, tradable at $50 risk: 100%
+2021 n=  26 win= 46.2% E[R]=-0.051 PF=0.88 sumR=   -1.3 DD=  -2.2% (-4.3R) streak= 3 t=-0.27 tr/yr=26 | median stop $17.9/oz, tradable at $50 risk: 100%
+2022 n=  35 win= 34.3% E[R]=-0.313 PF=0.42 sumR=  -10.9 DD=  -5.4% (-10.9R) streak= 5 t=-2.31 tr/yr=37 | median stop $19.4/oz, tradable at $50 risk: 100%
+2023 n=  26 win= 42.3% E[R]=+0.169 PF=1.43 sumR=   +4.4 DD=  -2.2% (-4.4R) streak= 5 t=+0.67 tr/yr=26 | median stop $16.9/oz, tradable at $50 risk: 100%
+2024 n=  27 win= 59.3% E[R]=+0.474 PF=2.63 sumR=  +12.8 DD=  -1.0% (-2.0R) streak= 2 t=+1.89 tr/yr=31 | median stop $25.1/oz, tradable at $50 risk: 100%
+2025 n=  15 win= 66.7% E[R]=+0.247 PF=2.31 sumR=   +3.7 DD=  -0.7% (-1.4R) streak= 2 t=+1.19 tr/yr=35 | median stop $30.2/oz, tradable at $50 risk: 80%
+regime unclear        n=  22 win= 50.0% E[R]=-0.058 PF=0.83 sumR=   -1.3 DD=  -2.5% (-5.1R) streak= 3 t=-0.36 tr/yr=1
+regime strong bull    n= 215 win= 47.0% E[R]=+0.185 PF=1.46 sumR=  +39.9 DD=  -3.6% (-7.4R) streak= 6 t=+2.12 tr/yr=13
+regime strong bear    n= 143 win= 37.8% E[R]=+0.044 PF=1.10 sumR=   +6.4 DD=  -6.9% (-14.3R) streak= 9 t=+0.41 tr/yr=9
+regime range/low ADX  n=  25 win= 52.0% E[R]=+0.059 PF=1.14 sumR=   +1.5 DD=  -2.1% (-4.2R) streak= 3 t=+0.27 tr/yr=2
+regime extreme vol    n=  12 win= 25.0% E[R]=-0.431 PF=0.27 sumR=   -5.2 DD=  -3.3% (-6.7R) streak= 8 t=-1.91 tr/yr=1
+session Asia 02-09   n= 148 win= 42.6% E[R]=+0.193 PF=1.44 sumR=  +28.6 DD=  -3.9% (-8.0R) streak= 9 t=+1.68 tr/yr=9
+session London 09-15 n=  64 win= 40.6% E[R]=-0.105 PF=0.79 sumR=   -6.7 DD=  -4.0% (-8.0R) streak= 5 t=-0.71 tr/yr=4
+session NY 15-22     n= 205 win= 45.4% E[R]=+0.095 PF=1.25 sumR=  +19.4 DD=  -4.9% (-10.0R) streak= 8 t=+1.19 tr/yr=13

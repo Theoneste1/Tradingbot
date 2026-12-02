@@ -1,0 +1,30 @@
+DATA INTEGRITY: {'input_bars': 1134576, 'out_of_order': 0, 'bad_price': 0, 'bad_ohlc': 0, 'off_grid': 0, 'duplicates_conflicting': 0, 'duplicates': 0, 'in_session_gaps': 1095, 'missing_bars_in_session': 9139, 'largest_gap': '2025-07-03T03:00:00 -> 2025-07-03T12:10:00', 'price_jumps_flagged': 2, 'output_bars': 1134576}
+=== validated H4 config, rev3.1 data rule, 2009-06..2025-09 ===
+cost model       | swap            | period | stats
+base             | none            | full   | n= 408 win= 44.6% E[R]=+0.120 PF=1.29 sumR=  +48.8 DD=  -7.4% (-15.2R) streak= 6 t=+1.92 tr/yr=26
+base             | none            | IS     | n= 214 win= 43.9% E[R]=+0.117 PF=1.28 sumR=  +25.0 DD=  -3.1% (-6.3R) streak= 6 t=+1.34 tr/yr=25
+base             | none            | OOS    | n= 194 win= 45.4% E[R]=+0.123 PF=1.29 sumR=  +23.8 DD=  -7.4% (-15.2R) streak= 5 t=+1.37 tr/yr=26
+base             | OneRoyal        | full   | n= 408 win= 43.9% E[R]=+0.072 PF=1.17 sumR=  +29.5 DD=  -8.4% (-17.4R) streak= 6 t=+1.18 tr/yr=26
+base             | OneRoyal        | IS     | n= 214 win= 42.1% E[R]=+0.065 PF=1.15 sumR=  +13.9 DD=  -5.0% (-10.2R) streak= 6 t=+0.75 tr/yr=25
+base             | OneRoyal        | OOS    | n= 194 win= 45.9% E[R]=+0.080 PF=1.19 sumR=  +15.6 DD=  -8.4% (-17.4R) streak= 5 t=+0.93 tr/yr=26
+stress           | none            | full   | n= 409 win= 43.8% E[R]=+0.089 PF=1.21 sumR=  +36.5 DD=  -8.0% (-16.6R) streak= 6 t=+1.44 tr/yr=26
+stress           | none            | IS     | n= 215 win= 42.3% E[R]=+0.079 PF=1.18 sumR=  +17.0 DD=  -4.5% (-9.1R) streak= 6 t=+0.91 tr/yr=25
+stress           | none            | OOS    | n= 194 win= 45.4% E[R]=+0.101 PF=1.24 sumR=  +19.5 DD=  -8.0% (-16.6R) streak= 5 t=+1.13 tr/yr=26
+stress           | OneRoyal        | full   | n= 409 win= 42.5% E[R]=+0.042 PF=1.09 sumR=  +17.2 DD=  -9.0% (-18.7R) streak= 7 t=+0.69 tr/yr=26
+stress           | OneRoyal        | IS     | n= 215 win= 41.4% E[R]=+0.027 PF=1.06 sumR=   +5.9 DD=  -5.7% (-11.6R) streak= 6 t=+0.32 tr/yr=25
+stress           | OneRoyal        | OOS    | n= 194 win= 43.8% E[R]=+0.058 PF=1.13 sumR=  +11.3 DD=  -9.0% (-18.7R) streak= 7 t=+0.68 tr/yr=26
+oneroyal-spread  | none            | full   | n= 407 win= 44.7% E[R]=+0.124 PF=1.30 sumR=  +50.5 DD=  -7.4% (-15.2R) streak= 6 t=+1.99 tr/yr=25
+oneroyal-spread  | none            | IS     | n= 214 win= 43.9% E[R]=+0.118 PF=1.28 sumR=  +25.2 DD=  -3.1% (-6.3R) streak= 6 t=+1.35 tr/yr=25
+oneroyal-spread  | none            | OOS    | n= 193 win= 45.6% E[R]=+0.131 PF=1.32 sumR=  +25.3 DD=  -7.4% (-15.2R) streak= 5 t=+1.46 tr/yr=26
+oneroyal-spread  | OneRoyal        | full   | n= 407 win= 44.5% E[R]=+0.077 PF=1.18 sumR=  +31.2 DD=  -8.4% (-17.3R) streak= 6 t=+1.25 tr/yr=25
+oneroyal-spread  | OneRoyal        | IS     | n= 214 win= 42.5% E[R]=+0.066 PF=1.15 sumR=  +14.1 DD=  -5.0% (-10.1R) streak= 6 t=+0.76 tr/yr=25
+oneroyal-spread  | OneRoyal        | OOS    | n= 193 win= 46.6% E[R]=+0.088 PF=1.21 sumR=  +17.0 DD=  -8.4% (-17.3R) streak= 5 t=+1.01 tr/yr=26
+
+=== by direction, OneRoyal swap, base costs, full period ===
+long  n= 249 win= 45.0% E[R]=+0.051 PF=1.11 sumR=  +12.8 DD=  -8.1% (-16.5R) streak= 8 t=+0.67 tr/yr=16 | mean swap R -0.108
+short n= 159 win= 42.1% E[R]=+0.105 PF=1.25 sumR=  +16.7 DD=  -5.7% (-11.7R) streak= 8 t=+1.04 tr/yr=10 | mean swap R +0.048
+
+=== headroom: long swap at which E[R] reaches 0 (short swap fixed at OneRoyal +27.9) ===
+base            : break-even long swap about -140 USD/lot/night (OneRoyal now -66.8)
+stress          : break-even long swap about -110 USD/lot/night (OneRoyal now -66.8)
+oneroyal-spread : break-even long swap about -144 USD/lot/night (OneRoyal now -66.8)

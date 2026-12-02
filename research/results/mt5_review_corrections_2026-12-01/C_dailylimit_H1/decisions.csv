@@ -1,0 +1,133 @@
+server_time,event,symbol,direction,regime,session,reason,detail,equity,spread_points
+2026.09.01 12:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.01 11:00 close=4370.63 | channel(55) high=4631.13 low=4386.38 | EMA50=4473.70 EMA200=4514.16 trend=down | ATR=21.71,10000.00,41
+2026.09.01 12:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,daily baseline not reliable,daily equity baseline is not reliable (reconstruction gave a non-positive value (e.g. account funded today)) - fail-closed until a reliable baseline exists,10000.00,41
+2026.09.01 13:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.01 12:00 close=4364.57 | channel(55) high=4631.13 low=4369.20 | EMA50=4469.42 EMA200=4512.67 trend=down | ATR=21.87,10000.00,35
+2026.09.01 13:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,daily baseline not reliable,daily equity baseline is not reliable (reconstruction gave a non-positive value (e.g. account funded today)) - fail-closed until a reliable baseline exists,10000.00,35
+2026.09.01 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.09.01 15:00 close=4356.17 | channel(55) high=4631.13 low=4364.09 | EMA50=4458.09 EMA200=4508.44 trend=down | ATR=19.72,10000.00,30
+2026.09.01 16:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily baseline not reliable,daily equity baseline is not reliable (reconstruction gave a non-positive value (e.g. account funded today)) - fail-closed until a reliable baseline exists,10000.00,30
+2026.09.02 05:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.09.02 04:00 close=4290.81 | channel(55) high=4631.13 low=4306.56 | EMA50=4414.14 EMA200=4490.55 trend=down | ATR=22.37,10000.00,56
+2026.09.02 05:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 2 0.01 lots req 4291.08 SL 4335.82 TP 4112.10 risk 50.00 planned 44.74 spread 56 pts,9999.44,56
+2026.09.09 02:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.09.09 01:00 close=4353.93 | channel(55) high=4486.42 low=4356.74 | EMA50=4406.91 EMA200=4440.16 trend=down | ATR=18.69,9969.97,52
+2026.09.09 02:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 4 0.01 lots req 4353.97 SL 4391.35 TP 4204.45 risk 49.85 planned 37.38 spread 52 pts,9969.45,52
+2026.09.10 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.09.10 15:00 close=4340.21 | channel(55) high=4442.89 low=4340.63 | EMA50=4399.81 EMA200=4427.19 trend=down | ATR=19.62,9940.00,35
+2026.09.10 16:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,position 6 0.01 lots req 4340.07 SL 4379.30 TP 4183.14 risk 49.70 planned 39.23 spread 35 pts,9939.65,35
+2026.09.14 13:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.14 12:00 close=4285.46 | channel(55) high=4434.62 low=4285.91 | EMA50=4349.66 EMA200=4397.98 trend=down | ATR=19.19,9910.02,18
+2026.09.14 13:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,LONDON,,position 8 0.01 lots req 4285.48 SL 4323.85 TP 4131.99 risk 49.55 planned 38.37 spread 18 pts,9909.84,18
+2026.09.14 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.09.14 15:00 close=4270.96 | channel(55) high=4434.62 low=4278.13 | EMA50=4342.22 EMA200=4394.61 trend=down | ATR=18.71,9924.23,27
+2026.09.14 16:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9924.23,27
+2026.09.22 11:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.22 10:00 close=4300.95 | channel(55) high=4399.53 low=4315.02 | EMA50=4347.79 EMA200=4354.25 trend=down | ATR=17.46,9880.03,38
+2026.09.22 11:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,LONDON,,position 10 0.01 lots req 4300.93 SL 4335.86 TP 4161.22 risk 49.40 planned 34.93 spread 38 pts,9879.65,38
+2026.09.23 17:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.09.23 16:00 close=4283.72 | channel(55) high=4377.63 low=4291.46 | EMA50=4335.72 EMA200=4348.89 trend=down | ATR=14.47,9850.12,39
+2026.09.23 17:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,position 12 0.01 lots req 4283.72 SL 4312.65 TP 4168.00 risk 49.25 planned 28.93 spread 39 pts,9849.73,39
+2026.09.24 12:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.24 11:00 close=4261.29 | channel(55) high=4375.86 low=4273.35 | EMA50=4310.12 EMA200=4338.85 trend=down | ATR=15.80,9872.26,33
+2026.09.24 12:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9872.26,33
+2026.09.24 13:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.24 12:00 close=4255.31 | channel(55) high=4375.86 low=4260.60 | EMA50=4307.97 EMA200=4338.01 trend=down | ATR=15.63,9878.05,34
+2026.09.24 13:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9878.05,34
+2026.09.28 04:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.09.28 03:00 close=4230.85 | channel(55) high=4319.03 low=4244.03 | EMA50=4284.62 EMA200=4319.80 trend=down | ATR=18.66,9840.94,48
+2026.09.28 04:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 14 0.01 lots req 4230.53 SL 4267.85 TP 4081.24 risk 49.20 planned 37.32 spread 48 pts,9840.46,48
+2026.09.28 05:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.09.28 04:00 close=4215.96 | channel(55) high=4319.03 low=4227.10 | EMA50=4281.92 EMA200=4318.76 trend=down | ATR=19.90,9855.06,45
+2026.09.28 05:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9855.06,45
+2026.09.28 06:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.09.28 05:00 close=4196.65 | channel(55) high=4315.66 low=4205.85 | EMA50=4278.58 EMA200=4317.55 trend=down | ATR=20.31,9874.34,56
+2026.09.28 06:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9874.34,56
+2026.09.28 09:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.28 08:00 close=4179.28 | channel(55) high=4315.66 low=4191.17 | EMA50=4268.55 EMA200=4313.78 trend=down | ATR=19.08,9891.84,35
+2026.09.28 09:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9891.84,35
+2026.09.28 10:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.28 09:00 close=4164.13 | channel(55) high=4315.66 low=4178.76 | EMA50=4264.45 EMA200=4312.29 trend=down | ATR=18.60,9906.95,39
+2026.09.28 10:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9906.95,39
+2026.09.28 11:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.28 10:00 close=4155.50 | channel(55) high=4315.66 low=4161.82 | EMA50=4260.18 EMA200=4310.73 trend=down | ATR=18.21,9915.62,36
+2026.09.28 11:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9915.62,36
+2026.09.28 12:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.09.28 11:00 close=4144.38 | channel(55) high=4315.66 low=4150.63 | EMA50=4255.64 EMA200=4309.08 trend=down | ATR=17.86,9926.84,36
+2026.09.28 12:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9926.84,36
+2026.09.28 18:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.09.28 17:00 close=4118.21 | channel(55) high=4315.66 low=4136.32 | EMA50=4232.58 EMA200=4299.70 trend=down | ATR=19.55,9952.56,41
+2026.09.28 18:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9952.56,41
+2026.10.02 19:00:00,SIGNAL,XAUUSD,SELL,RANGE,NEWYORK,,PERIOD_H1 bar 2026.10.02 18:00 close=4127.23 | channel(55) high=4226.45 low=4133.49 | EMA50=4173.86 EMA200=4221.33 trend=down | ATR=23.10,9904.74,21
+2026.10.02 19:00:00,REJECT,XAUUSD,SELL,RANGE,NEWYORK,Friday cut-off,Friday after 19:00 server time - no new weekend exposure,9904.74,21
+2026.10.07 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.07 15:00 close=4087.36 | channel(55) high=4184.29 low=4103.53 | EMA50=4143.55 EMA200=4185.09 trend=down | ATR=13.60,9904.74,22
+2026.10.07 16:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,position 16 0.01 lots req 4087.40 SL 4114.60 TP 3978.59 risk 49.52 planned 27.20 spread 22 pts,9904.52,22
+2026.10.13 21:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.13 20:00 close=4148.44 | channel(55) high=4216.98 low=4150.54 | EMA50=4172.79 EMA200=4173.44 trend=down | ATR=10.91,9877.36,19
+2026.10.13 21:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,position 18 0.02 lots req 4148.42 SL 4170.24 TP 4061.16 risk 49.39 planned 43.64 spread 19 pts,9876.98,19
+2026.10.14 14:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.10.14 13:00 close=4140.62 | channel(55) high=4216.98 low=4140.95 | EMA50=4164.11 EMA200=4170.79 trend=down | ATR=11.89,9847.72,37
+2026.10.14 14:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,LONDON,,position 20 0.02 lots req 4140.69 SL 4164.46 TP 4045.60 risk 49.24 planned 47.54 spread 37 pts,9846.98,37
+2026.10.14 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.14 15:00 close=4097.81 | channel(55) high=4216.98 low=4135.73 | EMA50=4160.57 EMA200=4169.75 trend=down | ATR=16.02,9818.10,40
+2026.10.14 16:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9818.10,40
+2026.10.20 13:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.10.20 12:00 close=4112.54 | channel(55) high=4199.10 low=4115.49 | EMA50=4149.52 EMA200=4159.61 trend=down | ATR=12.05,9818.10,32
+2026.10.20 13:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,LONDON,,position 22 0.02 lots req 4112.54 SL 4136.64 TP 4016.13 risk 49.09 planned 48.20 spread 32 pts,9817.46,32
+2026.10.22 07:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.10.22 06:00 close=4092.17 | channel(55) high=4155.32 low=4104.74 | EMA50=4128.04 EMA200=4147.88 trend=down | ATR=16.13,9788.34,48
+2026.10.22 07:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 24 0.01 lots req 4092.13 SL 4124.39 TP 3963.08 risk 48.94 planned 32.26 spread 48 pts,9787.86,48
+2026.10.22 15:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.22 14:00 close=4059.44 | channel(55) high=4155.32 low=4066.53 | EMA50=4115.78 EMA200=4142.96 trend=down | ATR=15.11,9820.67,38
+2026.10.22 15:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9820.67,38
+2026.10.22 17:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.22 16:00 close=4056.90 | channel(55) high=4155.32 low=4057.22 | EMA50=4112.42 EMA200=4141.56 trend=down | ATR=18.35,9823.26,49
+2026.10.22 17:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9823.26,49
+2026.10.22 20:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.22 19:00 close=4037.93 | channel(55) high=4155.32 low=4044.64 | EMA50=4105.30 EMA200=4138.84 trend=down | ATR=19.31,9842.36,29
+2026.10.22 20:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9842.36,29
+2026.10.22 22:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,,PERIOD_H1 bar 2026.10.22 21:00 close=4030.45 | channel(55) high=4155.32 low=4034.29 | EMA50=4100.13 EMA200=4136.85 trend=down | ATR=19.18,9849.79,22
+2026.10.22 22:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9849.79,22
+2026.10.23 01:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,,PERIOD_H1 bar 2026.10.22 22:00 close=4027.90 | channel(55) high=4155.32 low=4030.24 | EMA50=4097.30 EMA200=4135.77 trend=down | ATR=18.02,9847.64,1174
+2026.10.23 01:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9847.64,1174
+2026.10.23 05:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.10.23 04:00 close=3991.83 | channel(55) high=4155.32 low=4016.69 | EMA50=4085.54 EMA200=4131.15 trend=down | ATR=19.65,9888.09,51
+2026.10.23 05:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9888.09,51
+2026.10.30 03:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.10.30 02:00 close=4004.95 | channel(55) high=4082.54 low=4005.20 | EMA50=4029.86 EMA200=4061.16 trend=down | ATR=14.45,9878.46,41
+2026.10.30 03:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 26 0.01 lots req 4004.97 SL 4033.87 TP 3889.37 risk 49.39 planned 28.90 spread 41 pts,9878.05,41
+2026.10.30 06:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.10.30 05:00 close=3993.71 | channel(55) high=4082.54 low=3996.04 | EMA50=4026.40 EMA200=4059.34 trend=down | ATR=14.40,9889.22,45
+2026.10.30 06:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9889.22,45
+2026.10.30 09:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.10.30 08:00 close=3982.70 | channel(55) high=4082.54 low=3987.38 | EMA50=4022.29 EMA200=4057.29 trend=down | ATR=14.44,9900.31,42
+2026.10.30 09:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9900.31,42
+2026.10.30 10:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.10.30 09:00 close=3974.90 | channel(55) high=4082.54 low=3979.82 | EMA50=4020.43 EMA200=4056.47 trend=down | ATR=15.13,9908.04,49
+2026.10.30 10:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9908.04,49
+2026.10.30 15:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.30 14:00 close=3954.29 | channel(55) high=4082.54 low=3964.10 | EMA50=4012.53 EMA200=4052.62 trend=down | ATR=17.03,9928.73,37
+2026.10.30 15:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9928.73,37
+2026.10.30 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.30 15:00 close=3920.27 | channel(55) high=4082.54 low=3953.72 | EMA50=4008.91 EMA200=4051.31 trend=down | ATR=18.78,9962.66,41
+2026.10.30 16:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9962.66,41
+2026.10.30 20:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.10.30 19:00 close=3883.56 | channel(55) high=4082.54 low=3891.41 | EMA50=3992.56 EMA200=4045.32 trend=down | ATR=20.59,9994.08,28
+2026.10.30 20:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,Friday cut-off,Friday after 19:00 server time - no new weekend exposure,9994.08,28
+2026.11.02 01:00:02,SIGNAL,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,,PERIOD_H1 bar 2026.10.30 22:00 close=3859.19 | channel(55) high=4082.54 low=3870.06 | EMA50=3979.13 EMA200=4040.26 trend=down | ATR=20.86,9994.08,845
+2026.11.02 01:00:02,REJECT,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,outside entry hours,server hour 01 outside entry window 02:00-22:00,9994.08,845
+2026.11.05 06:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H1 bar 2026.11.05 05:00 close=4140.41 | channel(55) high=4139.36 low=3895.30 | EMA50=4010.93 EMA200=4008.25 trend=up | ATR=30.45,9994.08,13
+2026.11.05 06:00:00,NOT_OPENED,XAUUSD,BUY,STRONG_BULL,ASIA,risk volume below minimum lot (not forced),"REJECTED BUY: risk-based volume 0.0082 is below broker minimum 0.01 (risk budget 49.97, loss per lot 6089.00 incl. commission 0.00) - minimum lot is NOT forced",9994.08,13
+2026.11.10 01:00:13,SIGNAL,XAUUSD,BUY,STRONG_BULL,OFFHOURS,,PERIOD_H1 bar 2026.11.09 22:00 close=4141.59 | channel(55) high=4139.30 low=3914.40 | EMA50=4091.86 EMA200=4048.13 trend=up | ATR=15.94,9994.08,5461
+2026.11.10 01:00:13,REJECT,XAUUSD,BUY,STRONG_BULL,OFFHOURS,outside entry hours,server hour 01 outside entry window 02:00-22:00,9994.08,5461
+2026.11.12 02:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.12 01:00 close=3978.76 | channel(55) high=4148.50 low=3982.57 | EMA50=4045.59 EMA200=4048.65 trend=down | ATR=12.18,9994.08,17
+2026.11.12 02:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 28 0.02 lots req 3978.78 SL 4003.13 TP 3881.38 risk 49.97 planned 48.70 spread 17 pts,9993.74,17
+2026.11.12 09:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.11.12 08:00 close=3965.66 | channel(55) high=4148.50 low=3968.78 | EMA50=4029.57 EMA200=4044.04 trend=down | ATR=13.94,9963.88,35
+2026.11.12 09:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9963.88,35
+2026.11.12 11:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.11.12 10:00 close=3928.62 | channel(55) high=4148.50 low=3955.00 | EMA50=4023.18 EMA200=4042.11 trend=down | ATR=15.87,9963.88,13
+2026.11.12 11:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9963.88,13
+2026.11.12 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.11.12 15:00 close=3889.99 | channel(55) high=4128.00 low=3924.41 | EMA50=4006.78 EMA200=4036.82 trend=down | ATR=21.10,9963.88,13
+2026.11.12 16:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9963.88,13
+2026.11.12 17:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.11.12 16:00 close=3870.02 | channel(55) high=4128.00 low=3884.97 | EMA50=4001.42 EMA200=4035.16 trend=down | ATR=22.28,9963.88,13
+2026.11.12 17:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9963.88,13
+2026.11.16 08:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.16 07:00 close=3837.09 | channel(55) high=4007.81 low=3852.42 | EMA50=3912.53 EMA200=3991.03 trend=down | ATR=19.69,9963.88,13
+2026.11.16 08:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 30 0.01 lots req 3837.28 SL 3876.66 TP 3679.78 risk 49.82 planned 39.38 spread 13 pts,9963.75,13
+2026.11.18 03:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.18 02:00 close=3814.68 | channel(55) high=3905.86 low=3832.35 | EMA50=3870.70 EMA200=3949.12 trend=down | ATR=17.66,9933.90,19
+2026.11.18 03:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 32 0.01 lots req 3814.98 SL 3850.29 TP 3673.74 risk 49.67 planned 35.31 spread 19 pts,9933.71,19
+2026.11.18 04:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.18 03:00 close=3809.61 | channel(55) high=3905.86 low=3814.51 | EMA50=3868.31 EMA200=3947.73 trend=down | ATR=18.65,9939.12,19
+2026.11.18 04:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9939.12,19
+2026.11.18 05:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.18 04:00 close=3798.11 | channel(55) high=3905.86 low=3805.55 | EMA50=3865.55 EMA200=3946.24 trend=down | ATR=19.02,9950.70,19
+2026.11.18 05:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9950.70,19
+2026.11.18 06:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.18 05:00 close=3788.33 | channel(55) high=3901.20 low=3792.17 | EMA50=3862.53 EMA200=3944.67 trend=down | ATR=19.17,9960.38,15
+2026.11.18 06:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9960.38,15
+2026.11.18 09:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.11.18 08:00 close=3777.61 | channel(55) high=3901.20 low=3780.30 | EMA50=3853.67 EMA200=3939.93 trend=down | ATR=17.49,9970.84,15
+2026.11.18 09:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9970.84,15
+2026.11.18 10:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.11.18 09:00 close=3774.18 | channel(55) high=3901.20 low=3776.01 | EMA50=3850.55 EMA200=3938.28 trend=down | ATR=15.86,9974.56,15
+2026.11.18 10:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,LONDON,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",9974.56,15
+2026.11.18 15:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.11.18 14:00 close=3743.50 | channel(55) high=3890.93 low=3757.37 | EMA50=3835.10 EMA200=3929.87 trend=down | ATR=18.42,10004.92,15
+2026.11.18 15:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",10004.92,15
+2026.11.18 22:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,,PERIOD_H1 bar 2026.11.18 21:00 close=3722.58 | channel(55) high=3890.93 low=3728.53 | EMA50=3813.76 EMA200=3917.63 trend=down | ATR=19.96,10026.11,23
+2026.11.18 22:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",10026.11,23
+2026.11.19 05:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.19 04:00 close=3709.36 | channel(55) high=3890.93 low=3714.49 | EMA50=3799.74 EMA200=3908.79 trend=down | ATR=24.22,9993.40,19
+2026.11.19 05:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9993.40,19
+2026.11.19 18:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.11.19 17:00 close=3672.71 | channel(55) high=3890.93 low=3693.38 | EMA50=3767.57 EMA200=3886.00 trend=down | ATR=19.98,9993.40,15
+2026.11.19 18:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",9993.40,15
+2026.11.20 01:00:10,SIGNAL,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,,PERIOD_H1 bar 2026.11.19 22:00 close=3660.02 | channel(55) high=3890.93 low=3665.73 | EMA50=3750.63 EMA200=3875.68 trend=down | ATR=17.31,9993.40,893
+2026.11.20 01:00:10,REJECT,XAUUSD,SELL,STRONG_BEAR,OFFHOURS,outside entry hours,server hour 01 outside entry window 02:00-22:00,9993.40,893
+2026.11.20 02:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.20 01:00 close=3607.35 | channel(55) high=3890.93 low=3658.77 | EMA50=3745.01 EMA200=3873.01 trend=down | ATR=21.48,9993.40,19
+2026.11.20 02:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,ASIA,,position 34 0.01 lots req 3607.37 SL 3650.33 TP 3435.55 risk 49.97 planned 42.96 spread 19 pts,9993.21,19
+2026.11.20 04:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.20 03:00 close=3560.12 | channel(55) high=3890.93 low=3585.97 | EMA50=3732.19 EMA200=3867.18 trend=down | ATR=26.16,10040.65,19
+2026.11.20 04:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",10040.65,19
+2026.11.20 05:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,ASIA,,PERIOD_H1 bar 2026.11.20 04:00 close=3547.37 | channel(55) high=3890.93 low=3556.91 | EMA50=3724.94 EMA200=3864.00 trend=down | ATR=27.76,10053.22,19
+2026.11.20 05:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,ASIA,position limit,"one-position rule (any position on this symbol): EA positions=1, XAUUSD positions=1, account positions=1, active EA orders=0",10053.22,19
+2026.11.25 14:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,LONDON,,PERIOD_H1 bar 2026.11.25 13:00 close=3490.64 | channel(55) high=3689.63 low=3512.57 | EMA50=3582.70 EMA200=3718.16 trend=down | ATR=21.22,10087.82,15
+2026.11.25 14:00:00,ENTRY,XAUUSD,SELL,STRONG_BEAR,LONDON,,position 36 0.01 lots req 3490.69 SL 3533.14 TP 3320.90 risk 50.44 planned 42.45 spread 15 pts,10087.67,15
+2026.11.25 16:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.11.25 15:00 close=3476.55 | channel(55) high=3689.63 low=3485.04 | EMA50=3576.23 EMA200=3713.82 trend=down | ATR=25.39,10057.51,15
+2026.11.25 16:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",10057.51,15
+2026.11.25 18:00:00,SIGNAL,XAUUSD,SELL,STRONG_BEAR,NEWYORK,,PERIOD_H1 bar 2026.11.25 17:00 close=3445.61 | channel(55) high=3689.63 low=3454.16 | EMA50=3567.18 EMA200=3708.77 trend=down | ATR=28.39,10057.51,15
+2026.11.25 18:00:00,REJECT,XAUUSD,SELL,STRONG_BEAR,NEWYORK,daily loss limit,"daily loss 0.30% (limit 0.30%, latched=yes)",10057.51,15

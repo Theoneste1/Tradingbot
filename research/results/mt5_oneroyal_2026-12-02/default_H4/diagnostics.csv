@@ -1,0 +1,43 @@
+section,metric,value
+info,generated_server_time,2026.11.27 21:45:54
+info,source,deal history grouped by position id (statistics per complete position)
+info,positions_closed,28
+info,positions_open_excluded,0
+info,reversed_positions_excluded,0
+info,news_filter,DISABLED by input - NO news protection
+info,strategy_configuration,VALIDATED (research default)
+info,commission_input_round_turn_per_lot,0.00
+info,commission_observed_round_turn_per_lot,-0.00
+overall,win_rate_pct,64.29
+overall,breakeven_trades,0
+overall,profit_factor,2.501
+overall,net_profit,373.34
+overall,gross_profit,622.12
+overall,gross_loss,248.78
+overall,average_win,34.56
+overall,average_loss,-24.88
+overall,expectancy_per_trade,13.33
+overall,average_R,0.342
+overall,trades_with_known_R,28
+overall,max_consecutive_wins,6
+overall,max_consecutive_losses,3
+overall,largest_loss,-51.47
+overall,max_drawdown_closed_trades_money,91.52
+overall,max_drawdown_closed_trades_pct,0.89
+overall,trades_per_week,0.56
+overall,first_entry,2025.01.09 16:00:00
+overall,last_exit,2025.12.26 21:30:00
+risk_exceptions,losses_beyond_planned_loss_x1.05,0
+risk_exceptions,losses_beyond_risk_budget_x1.05,0
+by_regime,STRONG_BULL,trades=27 win_rate=63.0% net=359.32 PF=2.44 avgR=0.343
+by_regime,RANGE,trades=1 win_rate=100.0% net=14.02 PF=n/a avgR=0.326
+by_session,NEWYORK,trades=9 win_rate=77.8% net=66.36 PF=2.29 avgR=0.235
+by_session,LONDON,trades=6 win_rate=50.0% net=-42.94 PF=0.51 avgR=-0.226
+by_session,ASIA,trades=13 win_rate=61.5% net=349.92 PF=4.18 avgR=0.678
+by_direction,BUY,trades=28 win_rate=64.3% net=373.34 PF=2.50 avgR=0.342
+by_exit_reason,EA_CLOSE,trades=12 win_rate=100.0% net=457.63 PF=n/a avgR=0.961
+by_exit_reason,SL_OR_TRAIL,trades=16 win_rate=37.5% net=-84.29 PF=0.66 avgR=-0.123
+decisions,signals_recorded,189
+rejections,REJECT: position limit,68
+rejections,NOT_OPENED: risk volume below minimum lot (not forced),89
+rejections,REJECT: Friday cut-off,4

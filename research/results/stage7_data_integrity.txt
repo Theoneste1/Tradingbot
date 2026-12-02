@@ -1,0 +1,5 @@
+DATA INTEGRITY: {'input_bars': 1134576, 'out_of_order': 0, 'bad_price': 0, 'bad_ohlc': 0, 'off_grid': 0, 'duplicates_conflicting': 0, 'duplicates': 0, 'in_session_gaps': 1095, 'missing_bars_in_session': 9139, 'largest_gap': '2025-07-03T03:00:00 -> 2025-07-03T12:10:00', 'price_jumps_flagged': 2, 'output_bars': 1134576}
+Incomplete H4 bars per year: {2009: 61, 2010: 254, 2011: 161, 2012: 97, 2013: 35, 2014: 18, 2015: 28, 2016: 17, 2017: 17, 2018: 20, 2019: 26, 2020: 24, 2021: 23, 2022: 23, 2023: 23, 2024: 28, 2025: 20}
+POLICY  <=3 incomplete in window n= 362 win= 43.6% E[R]=+0.116 PF=1.27 sumR=  +42.1 DD= -10.4% (-21.8R) streak= 6 t=+1.73 tr/yr=23
+strict  0 incomplete n= 242 win= 43.4% E[R]=+0.101 PF=1.24 sumR=  +24.4 DD=  -6.1% (-12.4R) streak= 8 t=+1.22 tr/yr=17
+loose   signal bar only n= 425 win= 43.8% E[R]=+0.103 PF=1.24 sumR=  +43.7 DD=  -8.3% (-17.1R) streak= 7 t=+1.70 tr/yr=27

@@ -1,0 +1,14 @@
+section,metric,value
+info,generated_server_time,2025.06.30 23:58:59
+info,source,deal history grouped by position id (statistics per complete position)
+info,positions_closed,0
+info,positions_open_excluded,0
+info,reversed_positions_excluded,0
+info,news_filter,NOT VERIFIED (economic calendar is not available in the Strategy Tester) - entries blocked
+info,strategy_configuration,VALIDATED (research default)
+info,commission_input_round_turn_per_lot,0.00
+info,commission_observed_round_turn_per_lot,n/a (no closed trades)
+decisions,signals_recorded,47
+rejections,REJECT: news calendar not verified,45
+rejections,REJECT: Friday cut-off,2
+rejections,REJECT: data integrity,14

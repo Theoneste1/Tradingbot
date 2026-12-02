@@ -1,0 +1,16 @@
+Core 01	expert file added: Experts\ROF\tests\ROF_V3_ReopenScenario.ex5. 85887 bytes loaded
+Core 01	2026.11.10 01:00:13   [ROF] MARKET REOPEN detected at 2026.11.10 01:00:13 after 120 min without ticks | spread 5461 pts
+Core 01	2026.11.10 01:00:13   SCENARIO armed at 2026.11.10 01:00:13 | spread 5461 pts | emulated daily loss 2.06% | reopen at 2026.11.10 01:00:13
+Core 01	2026.11.10 01:00:13   [ROF] DAILY LOSS LIMIT HIT | loss=2.06% (limit 2.00%) | baseline=10194.02 (reconstructed from history (complete)) cash flow=0.00 equity=9984.02 | spread 5461 pts | no new entries until next server day
+Core 01	2026.11.10 01:00:13   [ROF] DAILY LIMIT CLOSE DEFERRED: loss 2.06% (limit 2.00%) | spread 5461 pts > abnormal threshold 80 within 30 min of the market reopen | close when spread <= 80 pts, after at most 300 s, or at once if loss >= backstop 2.50% | entries stay blocked
+Core 01	2026.11.10 01:00:13   [ROF] DAILY LIMIT CLOSE still deferred 0/300 s | spread 5463 pts | loss 2.06% (backstop 2.50%)
+Core 01	2026.11.10 01:00:43   [ROF] DAILY LIMIT CLOSE still deferred 30/300 s | spread 123 pts | loss 1.57% (backstop 2.50%)
+Core 01	2026.11.10 01:00:47   [ROF] DAILY LIMIT FORCED CLOSE: spread back within the acceptable range | loss 1.57% (limit 2.00%) | spread 46 pts | deferred 34 s (trigger loss 2.06%, trigger spread 5461 pts)
+Core 01	2026.11.10 01:00:47   SCENARIO 1 RESULT: closed 34 s after the reopen | spread at trigger 5461, at close 46 | deferral seen=yes | latched=yes
+Core 01	2026.11.10 01:00:47   SCENARIO 1 entry check after the limit: rejected=yes (outside entry hours: server hour 01 outside entry window 02:00-22:00)
+Core 01	2026.11.11 01:00:10   [ROF] MARKET REOPEN detected at 2026.11.11 01:00:10 after 120 min without ticks | spread 1661 pts
+Core 01	2026.11.11 01:00:10   SCENARIO armed at 2026.11.11 01:00:10 | spread 1661 pts | emulated daily loss 2.90% | reopen at 2026.11.11 01:00:10
+Core 01	2026.11.11 01:00:10   [ROF] DAILY LOSS LIMIT HIT | loss=2.90% (limit 2.00%) | baseline=10339.67 (reconstructed from history (complete)) cash flow=0.00 equity=10039.82 | spread 1661 pts | no new entries until next server day
+Core 01	2026.11.11 01:00:10   [ROF] DAILY LIMIT FORCED CLOSE: emergency backstop (loss >= 2.50%) | loss 2.90% (limit 2.00%) | spread 1661 pts | deferred 0 s
+Core 01	2026.11.11 01:00:10   SCENARIO 2 RESULT: closed 0 s after the reopen | spread at trigger 1661 | latched=yes
+Core 01	2026.11.11 22:59:59   ROF V3 REOPEN SCENARIO: 7 passed, 0 failed

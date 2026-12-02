@@ -1,0 +1,109 @@
+server_time,event,symbol,direction,regime,session,reason,detail,equity,spread_points
+2025.01.09 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.09 12:00 close=2672.64 | channel(55) high=2670.00 low=2596.09 | EMA50=2643.62 EMA200=2643.29 trend=up | ATR=11.18,10000.00,14
+2025.01.09 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,14
+2025.01.10 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.01.10 08:00 close=2678.38 | channel(55) high=2678.23 low=2596.09 | EMA50=2648.82 EMA200=2644.70 trend=up | ATR=9.48,10000.00,5
+2025.01.10 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.01.10 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.10 12:00 close=2682.48 | channel(55) high=2682.43 low=2596.09 | EMA50=2650.14 EMA200=2645.07 trend=up | ATR=10.48,10000.00,14
+2025.01.10 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,14
+2025.01.10 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.10 16:00 close=2696.11 | channel(55) high=2683.45 low=2596.09 | EMA50=2651.95 EMA200=2645.58 trend=up | ATR=11.28,10000.00,5
+2025.01.10 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,Friday cut-off,Friday after 19:00 server time - no new weekend exposure,10000.00,5
+2025.01.16 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.01.16 08:00 close=2705.22 | channel(55) high=2702.15 low=2614.45 | EMA50=2669.72 EMA200=2652.55 trend=up | ATR=10.99,10000.00,13
+2025.01.16 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,13
+2025.01.16 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.16 12:00 close=2715.24 | channel(55) high=2706.11 low=2614.45 | EMA50=2671.51 EMA200=2653.17 trend=up | ATR=11.70,10000.00,5
+2025.01.16 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.01.16 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.16 16:00 close=2721.78 | channel(55) high=2718.23 low=2614.45 | EMA50=2673.48 EMA200=2653.86 trend=up | ATR=11.90,10000.00,6
+2025.01.16 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,6
+2025.01.21 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.01.21 04:00 close=2726.12 | channel(55) high=2724.76 low=2645.25 | EMA50=2689.67 EMA200=2661.55 trend=up | ATR=11.11,10000.00,13
+2025.01.21 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,13
+2025.01.21 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.21 16:00 close=2740.19 | channel(55) high=2732.84 low=2645.87 | EMA50=2694.15 EMA200=2663.55 trend=up | ATR=13.02,10000.00,13
+2025.01.21 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,13
+2025.01.22 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.01.22 00:00 close=2748.12 | channel(55) high=2746.02 low=2651.52 | EMA50=2698.17 EMA200=2665.19 trend=up | ATR=12.39,10000.00,12
+2025.01.22 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,12
+2025.01.22 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.01.22 04:00 close=2758.03 | channel(55) high=2749.98 low=2655.51 | EMA50=2700.52 EMA200=2666.12 trend=up | ATR=12.22,10000.00,12
+2025.01.22 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,12
+2025.01.24 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.01.24 04:00 close=2775.27 | channel(55) high=2763.45 low=2656.84 | EMA50=2721.76 EMA200=2676.28 trend=up | ATR=11.45,10000.00,12
+2025.01.24 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,12
+2025.01.24 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.24 12:00 close=2782.37 | channel(55) high=2778.30 low=2656.84 | EMA50=2726.06 EMA200=2678.28 trend=up | ATR=11.45,10000.00,12
+2025.01.24 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,12
+2025.01.30 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.30 16:00 close=2795.61 | channel(55) high=2786.01 low=2689.26 | EMA50=2748.46 EMA200=2696.36 trend=up | ATR=9.95,10000.00,5
+2025.01.30 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.01.31 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.31 12:00 close=2806.41 | channel(55) high=2801.15 low=2701.52 | EMA50=2757.32 EMA200=2701.28 trend=up | ATR=10.79,10000.00,7
+2025.01.31 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,7
+2025.01.31 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.01.31 16:00 close=2808.76 | channel(55) high=2808.65 low=2701.52 | EMA50=2759.34 EMA200=2702.35 trend=up | ATR=11.20,10000.00,5
+2025.01.31 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,Friday cut-off,Friday after 19:00 server time - no new weekend exposure,10000.00,5
+2025.02.03 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.02.03 16:00 close=2817.37 | channel(55) high=2817.23 low=2716.43 | EMA50=2767.75 EMA200=2707.93 trend=up | ATR=14.63,10000.00,5
+2025.02.03 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.02.04 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.02.04 12:00 close=2831.69 | channel(55) high=2830.40 low=2730.48 | EMA50=2777.47 EMA200=2713.45 trend=up | ATR=16.32,10000.00,5
+2025.02.04 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.02.04 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.02.04 16:00 close=2843.98 | channel(55) high=2837.13 low=2730.48 | EMA50=2780.08 EMA200=2714.75 trend=up | ATR=16.82,10000.00,8
+2025.02.04 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,8
+2025.02.05 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.02.05 04:00 close=2859.33 | channel(55) high=2849.01 low=2730.48 | EMA50=2787.86 EMA200=2718.71 trend=up | ATR=15.66,10000.00,24
+2025.02.05 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,24
+2025.02.05 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.02.05 08:00 close=2870.34 | channel(55) high=2860.62 low=2730.48 | EMA50=2791.09 EMA200=2720.22 trend=up | ATR=14.93,10000.00,8
+2025.02.05 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,8
+2025.02.10 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.02.10 08:00 close=2903.00 | channel(55) high=2886.68 low=2734.81 | EMA50=2830.43 EMA200=2744.39 trend=up | ATR=16.07,10000.00,13
+2025.02.10 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,13
+2025.02.11 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.02.11 00:00 close=2933.95 | channel(55) high=2911.77 low=2744.76 | EMA50=2842.50 EMA200=2750.95 trend=up | ATR=15.48,10000.00,5
+2025.02.11 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.02.19 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.02.19 08:00 close=2945.55 | channel(55) high=2942.58 low=2834.10 | EMA50=2897.78 EMA200=2801.43 trend=up | ATR=11.92,10000.00,14
+2025.02.19 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,14
+2025.02.20 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.02.20 08:00 close=2951.61 | channel(55) high=2947.05 low=2852.39 | EMA50=2906.49 EMA200=2809.40 trend=up | ATR=14.10,10000.00,13
+2025.02.20 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,13
+2025.03.12 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.03.12 16:00 close=2936.05 | channel(55) high=2930.33 low=2832.57 | EMA50=2908.35 EMA200=2866.45 trend=up | ATR=14.34,10000.00,9
+2025.03.12 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,9
+2025.03.13 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.03.13 08:00 close=2947.77 | channel(55) high=2947.13 low=2832.57 | EMA50=2913.03 EMA200=2869.32 trend=up | ATR=12.61,10000.00,14
+2025.03.13 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,14
+2025.03.13 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.03.13 12:00 close=2950.35 | channel(55) high=2948.83 low=2832.57 | EMA50=2914.49 EMA200=2870.13 trend=up | ATR=12.79,10000.00,8
+2025.03.13 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,8
+2025.03.13 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.03.13 16:00 close=2979.49 | channel(55) high=2952.35 low=2832.57 | EMA50=2917.04 EMA200=2871.22 trend=up | ATR=13.98,10000.00,15
+2025.03.13 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,15
+2025.03.14 00:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,OFFHOURS,data integrity,signal bar 2025.03.13 20:00 incomplete: 36 M5 bars vs usual 48,10000.00,11
+2025.03.14 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,data integrity,4 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.18 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,6 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.18 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,6 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.18 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,data integrity,6 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.18 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,data integrity,6 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.19 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,7 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.20 00:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,OFFHOURS,data integrity,signal bar 2025.03.19 20:00 incomplete: 36 M5 bars vs usual 48,10000.00,11
+2025.03.28 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,10 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.28 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,9 incomplete bars in the 55-bar channel window (max 3),10000.00,14
+2025.03.31 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,9 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.03.31 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,data integrity,9 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.04.01 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,data integrity,8 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.04.03 04:00:00,REJECT,XAUUSD,BUY,RANGE,ASIA,data integrity,7 incomplete bars in the 55-bar channel window (max 3),10000.00,15
+2025.04.11 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.11 00:00 close=3205.51 | channel(55) high=3176.45 low=2956.26 | EMA50=3072.73 EMA200=3004.20 trend=up | ATR=37.85,10000.00,17
+2025.04.11 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,17
+2025.04.11 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.04.11 12:00 close=3233.58 | channel(55) high=3227.40 low=2956.26 | EMA50=3089.36 EMA200=3010.56 trend=up | ATR=38.35,10000.00,17
+2025.04.11 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,17
+2025.04.16 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.16 00:00 close=3264.44 | channel(55) high=3245.69 low=2956.26 | EMA50=3150.76 EMA200=3040.40 trend=up | ATR=20.52,10000.00,19
+2025.04.16 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,19
+2025.04.16 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.16 04:00 close=3283.65 | channel(55) high=3267.99 low=2956.26 | EMA50=3155.97 EMA200=3042.82 trend=up | ATR=21.69,10000.00,20
+2025.04.16 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,20
+2025.04.16 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.04.16 08:00 close=3306.96 | channel(55) high=3287.59 low=2956.26 | EMA50=3161.89 EMA200=3045.44 trend=up | ATR=22.18,10000.00,22
+2025.04.16 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,22
+2025.04.16 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.04.16 16:00 close=3327.24 | channel(55) high=3317.76 low=2956.26 | EMA50=3173.85 EMA200=3050.83 trend=up | ATR=22.53,10000.00,19
+2025.04.16 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,19
+2025.04.17 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.17 00:00 close=3345.07 | channel(55) high=3342.94 low=2956.26 | EMA50=3186.93 EMA200=3056.63 trend=up | ATR=21.17,10000.00,18
+2025.04.17 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,18
+2025.04.21 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.21 00:00 close=3368.73 | channel(55) high=3357.65 low=2956.26 | EMA50=3218.49 EMA200=3072.81 trend=up | ATR=29.04,10000.00,14
+2025.04.21 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,14
+2025.04.21 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.21 04:00 close=3376.30 | channel(55) high=3370.48 low=2956.26 | EMA50=3224.67 EMA200=3075.83 trend=up | ATR=29.38,10000.00,18
+2025.04.21 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,18
+2025.04.21 12:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,LONDON,,PERIOD_H4 bar 2025.04.21 08:00 close=3392.83 | channel(55) high=3385.16 low=2956.26 | EMA50=3231.27 EMA200=3078.98 trend=up | ATR=28.05,10000.00,18
+2025.04.21 12:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,LONDON,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,18
+2025.04.21 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.04.21 12:00 close=3414.94 | channel(55) high=3395.93 low=2956.26 | EMA50=3238.47 EMA200=3082.33 trend=up | ATR=27.87,10000.00,14
+2025.04.21 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,14
+2025.04.22 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.04.22 04:00 close=3484.39 | channel(55) high=3444.21 low=2970.07 | EMA50=3268.01 EMA200=3096.25 trend=up | ATR=31.06,10000.00,18
+2025.04.22 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,18
+2025.05.06 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.05.06 12:00 close=3391.01 | channel(55) high=3386.99 low=3201.91 | EMA50=3295.97 EMA200=3192.47 trend=up | ATR=27.27,10000.00,18
+2025.05.06 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,18
+2025.05.06 20:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.05.06 16:00 close=3408.88 | channel(55) high=3392.27 low=3201.91 | EMA50=3300.40 EMA200=3194.63 trend=up | ATR=28.47,10000.00,18
+2025.05.06 20:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,18
+2025.05.23 16:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.05.23 12:00 close=3357.07 | channel(55) high=3345.31 low=3120.78 | EMA50=3278.01 EMA200=3236.75 trend=up | ATR=24.47,10000.00,17
+2025.05.23 16:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,17
+2025.06.02 20:00:01,SIGNAL,XAUUSD,BUY,STRONG_BULL,NEWYORK,,PERIOD_H4 bar 2025.06.02 16:00 close=3371.53 | channel(55) high=3365.87 low=3230.60 | EMA50=3306.89 EMA200=3261.26 trend=up | ATR=24.52,10000.00,53
+2025.06.02 20:00:01,REJECT,XAUUSD,BUY,STRONG_BULL,NEWYORK,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,53
+2025.06.13 04:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.06.13 00:00 close=3416.34 | channel(55) high=3403.33 low=3288.72 | EMA50=3346.13 EMA200=3296.69 trend=up | ATR=23.66,10000.00,5
+2025.06.13 04:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,5
+2025.06.13 08:00:00,SIGNAL,XAUUSD,BUY,STRONG_BULL,ASIA,,PERIOD_H4 bar 2025.06.13 04:00 close=3425.32 | channel(55) high=3419.92 low=3293.61 | EMA50=3349.23 EMA200=3297.97 trend=up | ATR=24.77,10000.00,17
+2025.06.13 08:00:00,REJECT,XAUUSD,BUY,STRONG_BULL,ASIA,news calendar not verified,news protection enabled but calendar NOT VERIFIED: economic calendar is not available in the Strategy Tester,10000.00,17

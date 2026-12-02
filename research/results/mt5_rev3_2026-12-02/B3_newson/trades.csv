@@ -1,0 +1,1 @@
+position_id,direction,open_time,close_time,holding_minutes,volume,avg_entry,last_exit,requested_entry,entry_slippage_points,initial_sl,initial_tp,planned_risk,risk_budget,profit,commission,swap,fee,net,R_multiple,exit_reason,regime_at_entry,session_at_entry,deals_in,deals_out,risk_source

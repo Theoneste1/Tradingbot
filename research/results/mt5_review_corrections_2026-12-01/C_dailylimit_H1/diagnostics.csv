@@ -1,0 +1,45 @@
+section,metric,value
+info,generated_server_time,2026.11.27 21:44:59
+info,source,deal history grouped by position id (statistics per complete position)
+info,positions_closed,18
+info,positions_open_excluded,0
+info,reversed_positions_excluded,0
+info,news_filter,DISABLED by input - NO news protection
+info,strategy_configuration,UNVALIDATED: signal TF PERIOD_H1 (validated PERIOD_H4); 
+info,commission_input_round_turn_per_lot,0.00
+info,commission_observed_round_turn_per_lot,-0.00
+overall,win_rate_pct,27.78
+overall,profit_factor,1.157
+overall,net_profit,57.51
+overall,gross_profit,423.46
+overall,gross_loss,365.95
+overall,average_win,84.69
+overall,average_loss,-28.15
+overall,expectancy_per_trade,3.20
+overall,average_R,0.176
+overall,trades_with_known_R,18
+overall,max_consecutive_wins,2
+overall,max_consecutive_losses,6
+overall,largest_loss,-30.31
+overall,max_drawdown_closed_trades_money,211.66
+overall,max_drawdown_closed_trades_pct,2.12
+overall,trades_per_week,1.49
+overall,first_entry,2026.09.02 05:00:00
+overall,last_exit,2026.11.25 14:16:16
+risk_exceptions,losses_beyond_planned_loss_x1.05,0
+risk_exceptions,losses_beyond_risk_budget_x1.05,0
+by_regime,STRONG_BEAR,trades=18 win_rate=27.8% net=57.51 PF=1.16 avgR=0.176
+by_session,ASIA,trades=9 win_rate=55.6% net=303.28 PF=3.52 avgR=1.059
+by_session,NEWYORK,trades=4 win_rate=0.0% net=-96.18 PF=0.00 avgR=-0.692
+by_session,LONDON,trades=5 win_rate=0.0% net=-149.59 PF=0.00 avgR=-0.718
+by_direction,SELL,trades=18 win_rate=27.8% net=57.51 PF=1.16 avgR=0.176
+by_exit_reason,EA_CLOSE,trades=15 win_rate=26.7% net=-21.55 PF=0.93 avgR=0.033
+by_exit_reason,SL_OR_TRAIL,trades=2 win_rate=0.0% net=-36.56 PF=0.00 avgR=-0.662
+by_exit_reason,TP,trades=1 win_rate=100.0% net=115.62 PF=n/a avgR=4.001
+decisions,signals_recorded,66
+rejections,REJECT: daily baseline not reliable,3
+rejections,REJECT: position limit,30
+rejections,REJECT: Friday cut-off,2
+rejections,REJECT: daily loss limit,9
+rejections,REJECT: outside entry hours,3
+rejections,NOT_OPENED: risk volume below minimum lot (not forced),1
