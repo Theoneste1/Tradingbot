@@ -8,7 +8,65 @@ The review corrections did not change any hard limit (0.5% risk per trade, 2% da
 
 ---
 
-## R3.1 Final correctness check: midnight gaps and holidays (2026-12-02; not committed)
+## R4. OneRoyal-Demo verification (2026-12-02)
+
+No EA, strategy, limit or validated constant was changed in this step. All runs used the repository sources (EA and test EAs recompiled: 0 errors, 0 warnings). The account login is redacted from the saved files.
+
+### Broker facts ([probe output](../research/results/oneroyal_probe_2026-12-02/ROF_BrokerProbe_OneRoyal-Demo_XAUUSDs.txt), read-only script [tools/ROF_BrokerProbe.mq5](../tools/ROF_BrokerProbe.mq5))
+
+| Item | OneRoyal-Demo |
+|---|---|
+| Gold symbol | **XAUUSDs** ("Classic Metals"; no plain XAUUSD; also XAUUSD.24_7s and XAUEURs — use XAUUSDs) |
+| Contract | 100 oz, point 0.01, tick value $1, min lot 0.01, step 0.01, stops level 0, market execution |
+| Margin | 0.01 lot ≈ $7.20 at $3,600 (account leverage 1:1000) |
+| Swap | points mode: long **−66.8**, short **+27.9** = USD per 1.00 lot per night; triple on Wednesday |
+| Commission | not exposed to MQL5; the OneRoyal Strategy Tester charged **$0.00** on 56 deals (to confirm on the first closed demo deal; the EA logs `COMMISSION MISMATCH` if it differs) |
+| Weekly template | Mon–Thu trade 01:01–23:59, Fri 01:01–23:55, no weekend session |
+| Real daily break (M1, 2026-08-21..12-02) | always **23:59 → 01:01** (56 times); weekend Fri 23:55 → Mon 01:01. **No shift across the Oct/Nov 2026 US/EU DST changes**; spring not observed |
+| Holidays | early closes at 21:31 on Labor Day (2026-09-07) and Thanksgiving (2026-11-26), one Friday close at 21:46 — not in the template, so rejected fail-safe by the R3.1 rule |
+| Spread (ticks, 2026-11-20..12-02) | median 23 points, p99 28, max 49; first 30 min after a reopen: median 26, p99 40, max 49 |
+
+**Consequences:**
+- The R3.1 rule reads OneRoyal's own template, so the explained closure is 23:59–01:01 widened by 60 min. Because OneRoyal's break did not move, the DST tolerance is not needed there in autumn. It only widens the residual blind band; it does not let missing in-session data pass. Keep it until a spring DST change has been observed.
+- **H1 calibration:** spreads never exceeded 49 points, so `InpReopenSpreadPoints = 80` and `InpMaxSpreadPoints = 80` stay as they are. At normal spreads, the forced daily-limit close is never deferred (confirmed by the scenario below).
+
+### MT5 runs on OneRoyal-Demo XAUUSDs ([results](../research/results/mt5_oneroyal_2026-12-02/))
+
+| Run | Result |
+|---|---|
+| Unit tests (`ROF_V3_Tests`) | **103 passed, 0 failed**, including the live broker-schedule check |
+| Reopen scenario (`ROF_V3_ReopenScenario`) | **7 passed, 0 failed**. Reopen detected at 01:01 after the 62-min break with spread 23 points; the 2.06% loss closed at once (no deferral); the 2.90% loss closed at once by the 2.5% backstop |
+| Default H4 backtest, real ticks, 2025-01-02..2026-11-30, $10,000 | **28 trades, +$373.34 (+3.7%)**, 18 wins / 10 losses, PF 2.50, average +0.34R, worst −1.03R, max equity drawdown 1.68%, swap −$56.16, commission $0.00. No loss exceeded the 0.5% budget by more than 5% |
+
+**Reading the backtest honestly:**
+- All 28 trades were **buys**, during gold's 2025 rise from about $2,600 to over $4,000. The result says little about falling or sideways markets.
+- **356 entry checks were rejected** because 0.01 lot would risk more than 0.5% (about 4 of every 5 entry checks; none of the 37 sell signals could be traded). Another 68 were blocked by the one-position rule and 4 by the Friday cut-off. The minimum lot was never forced.
+- It is a single 23-month sample on one broker. It does not establish an edge. MetaQuotes-Demo gave 29 trades and +$501.41 over the same period.
+- Five trailing-stop moves were rejected with `10018 market closed` at 00:00 server time (OneRoyal opens at 01:01). The existing stop stayed in place and the move was retried at the next bar. This delays trailing by up to one bar but never loosens protection. It is noted as a possible improvement, not changed.
+
+### Swap research with OneRoyal's rates ([stage 9](../research/results/stage9_oneroyal_swap.txt), [script](../research/run_stage9.py))
+
+Validated H4 configuration, rev3.1 data rule, 2009-06..2025-09, swap long −66.8 / short +27.9:
+
+| Costs | E[R] no swap | E[R] OneRoyal swap | t (with swap) | Break-even long swap |
+|---|---|---|---|---|
+| Base | +0.120 | **+0.072** | 1.18 | about −$140 |
+| Stress | +0.089 | **+0.042** | 0.69 | about −$110 |
+| OneRoyal spread (0.28) | +0.124 | **+0.077** | 1.25 | about −$144 |
+
+- OneRoyal's swap removes about 40% of the researched edge. Longs pay about −0.11R per trade in swap, while shorts earn about +0.05R.
+- The edge stays positive in every model, but **it is not statistically significant (t 0.7–1.25)**.
+- Caveat: a fixed −$66.80 applied to 2009–2016 prices (gold at $1,000–1,800) overstates the early-years cost, because swaps scale roughly with price.
+
+### Status after R4
+
+- **Done:** the OneRoyal session probe, swap rates, spread calibration, and the unit and scenario tests on OneRoyal.
+- **Still open before controlled demo trading:** confirm commission on the first closed demo deal; the live restart and news tests (R3 items 3–4); and watching a spring DST change.
+- **Unchanged:** the edge is weak, and on $10,000 at 0.5% risk most signals cannot be traded at 0.01 lot.
+
+---
+
+## R3.1 Final correctness check: midnight gaps and holidays (2026-12-02)
 
 ### Concern 1: midnight-gap handling. **Confirmed defect, fixed.**
 
@@ -282,9 +340,9 @@ These can't be completed in the Strategy Tester:
 
 - **H1, H2 and M1 are corrected, and their regression tests pass.**
 - **Before *controlled demo trading*:**
-  - **calibrate the H1 inputs** on OneRoyal (items 1–2 above);
-  - **run `tools/ROF_SessionProbe.mq5` on OneRoyal** (R3.1): confirm their weekly session template and that their daily break moves by exactly one hour with daylight saving; otherwise review `DST_BREAK_TOLERANCE_SEC`;
-  - **read OneRoyal's swap rates** and rerun stage 8 with them: if the long swap is around −$75 per lot per night or worse, the researched edge is gone;
+  - ~~calibrate the H1 inputs on OneRoyal~~ — done in R4 (spreads max 49 points; inputs kept);
+  - ~~run the session probe on OneRoyal~~ — done in R4 (break 23:59–01:01, no autumn DST shift);
+  - ~~read OneRoyal's swap rates and rerun the swap research~~ — done in R4 (−66.8 / +27.9; edge E[R] +0.072, not significant);
   - **pass the live restart and news tests** (items 3–4) with no trading, or with minimum size.
 - **Not blockers for demo trading, but unresolved:** the edge is weak (t ≈ 1.6); there are few trades on $10k at 0.5% risk; holiday Fridays are not handled; and broker-side reopen stop-outs remain possible.
 

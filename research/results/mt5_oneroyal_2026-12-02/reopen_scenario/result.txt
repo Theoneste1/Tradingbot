@@ -1,0 +1,16 @@
+Core 01	expert file added: Experts\ROF\tests\ROF_V3_ReopenScenario.ex5. 87101 bytes loaded
+Core 01	2026.11.10 01:01:00   [ROF] MARKET REOPEN detected at 2026.11.10 01:01:00 after 62 min without ticks | spread 23 pts
+Core 01	2026.11.10 01:01:00   SCENARIO armed at 2026.11.10 01:01:00 | spread 23 pts | emulated daily loss 2.06% | reopen at 2026.11.10 01:01:00
+Core 01	2026.11.10 01:01:00   [ROF] DAILY LOSS LIMIT HIT | loss=2.06% (limit 2.00%) | baseline=10244.53 (reconstructed from history (complete)) cash flow=0.00 equity=10033.49 | spread 23 pts | no new entries until next server day
+Core 01	2026.11.10 01:01:00   [ROF] DAILY LIMIT FORCED CLOSE: daily loss limit | loss 2.06% (limit 2.00%) | spread 23 pts | deferred 0 s
+Core 01	2026.11.10 01:01:00   [ROF] CLOSE VERIFIED #2: position closed (0.01 lots) | reason: daily loss limit breached: daily loss limit | retcode=10009
+Core 01	2026.11.10 01:01:00   SCENARIO 1 RESULT: closed 0 s after the reopen | spread at trigger 23, at close 23 | deferral seen=no | latched=yes
+Core 01	2026.11.10 01:01:00   SCENARIO 1 entry check after the limit: rejected=yes (outside entry hours: server hour 01 outside entry window 02:00-22:00)
+Core 01	2026.11.11 01:01:00   [ROF] MARKET REOPEN detected at 2026.11.11 01:01:00 after 62 min without ticks | spread 23 pts
+Core 01	2026.11.11 01:01:00   SCENARIO armed at 2026.11.11 01:01:00 | spread 23 pts | emulated daily loss 2.90% | reopen at 2026.11.11 01:01:00
+Core 01	2026.11.11 01:01:00   [ROF] DAILY LOSS LIMIT HIT | loss=2.90% (limit 2.00%) | baseline=10348.09 (reconstructed from history (complete)) cash flow=0.00 equity=10048.00 | spread 23 pts | no new entries until next server day
+Core 01	2026.11.11 01:01:00   [ROF] DAILY LIMIT FORCED CLOSE: emergency backstop (loss >= 2.50%) | loss 2.90% (limit 2.00%) | spread 23 pts | deferred 0 s
+Core 01	2026.11.11 01:01:00   [ROF] CLOSE VERIFIED #4: position closed (0.01 lots) | reason: daily loss limit breached: emergency backstop (loss >= 2.50%) | retcode=10009
+Core 01	2026.11.11 01:01:00   SCENARIO 2 RESULT: closed 0 s after the reopen | spread at trigger 23 | latched=yes
+Core 01	2026.11.11 23:58:59   ROF V3 REOPEN SCENARIO: 7 passed, 0 failed
+Core 01	XAUUSDs,M5: 1215903 ticks, 828 bars generated. Environment synchronized in 0:00:00.039. Test passed in 0:00:00.733 (including ticks preprocessing 0:00:00.156).

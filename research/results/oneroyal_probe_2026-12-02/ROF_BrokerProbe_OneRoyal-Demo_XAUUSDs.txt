@@ -1,0 +1,61 @@
+ROF_BrokerProbe (read-only, no orders) run at server time 2026.12.02 08:21:27
+ACCOUNT server=OneRoyal-Demo company=Royal ETP LLC login=<redacted> currency=USD leverage=1:1000 balance=10000.00 margin_mode=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING trade_allowed=yes
+GOLD SYMBOLS on server: XAUUSDs XAUEURs XAUUSD.24_7s 
+SYMBOL XAUUSDs desc=GOLD vs USD path=Classic Metals\Classic Metals 1\XAUUSDs
+SPEC digits=2 point=0.01 contract=100 tick_size=0.01 tick_value=1 profit_ccy=USD margin_ccy=USD
+VOLUME min=0.01 max=35 step=0.01 limit=500
+STOPS stops_level=0 freeze_level=0 spread_now=23 spread_float=yes
+EXECUTION trade_mode=SYMBOL_TRADE_MODE_FULL exec_mode=SYMBOL_TRADE_EXECUTION_MARKET filling_flags=2 calc_mode=SYMBOL_CALC_MODE_CFD
+MARGIN for 0.01 lot at ask 3600.01 = 7.20
+SWAP mode=SYMBOL_SWAP_MODE_POINTS long=-66.8 short=27.9 triple_day=WEDNESDAY
+NOTE commission is not exposed by the MQL5 symbol API - read it from the broker's contract page or a closed deal.
+SESSIONS SUN:
+SESSIONS MON: trade[01:01-23:59] quote[01:01-23:59]
+SESSIONS TUE: trade[01:01-23:59] quote[01:01-23:59]
+SESSIONS WED: trade[01:01-23:59] quote[01:01-23:59]
+SESSIONS THU: trade[01:01-23:59] quote[01:01-23:59]
+SESSIONS FRI: trade[01:01-23:55] quote[01:01-23:55]
+SESSIONS SAT:
+HISTORY M1 first_local=2026.10.01 01:01 first_server=1998.04.22 00:00
+GAPS M1 bars=100000 from 2026.08.21 10:11 to 2026.12.02 08:21, listing gaps >= 10 min (server time)
+GAP MON 2026.09.07 21:31 -> 2026.09.08 01:01 210 min
+GAP THU 2026.11.26 21:31 -> 2026.11.27 01:01 210 min
+BREAK SHAPE WEEKEND 23:55->01:01 x14
+BREAK SHAPE DAILY 23:59->01:01 x56
+BREAK SHAPE WEEKEND 21:46->01:01 x1
+SPREADS ticks=4179401 from 2026.11.20 01:01 to 2026.12.02 08:21 (points)
+REOPEN 2026.11.23 01:01 after 2946 min pause
+REOPEN 2026.11.24 01:01 after 62 min pause
+REOPEN 2026.11.25 01:01 after 62 min pause
+REOPEN 2026.11.26 01:01 after 62 min pause
+REOPEN 2026.11.27 01:01 after 210 min pause
+REOPEN 2026.11.30 01:01 after 3075 min pause
+REOPEN 2026.12.01 01:01 after 62 min pause
+REOPEN 2026.12.02 01:01 after 62 min pause
+SPREAD ALL median=23 p90=28 p99=28 max=49
+SPREAD FIRST 30 MIN AFTER REOPEN (8 reopens, 65387 ticks) median=26 p90=31 p99=40 max=49
+SPREAD PER-REOPEN MAX median=49 p90=49 max=49
+SPREAD HOUR 01 ticks=153846 median=25 p90=28 max=49
+SPREAD HOUR 02 ticks=198638 median=25 p90=28 max=28
+SPREAD HOUR 03 ticks=270368 median=25 p90=28 max=28
+SPREAD HOUR 04 ticks=242670 median=25 p90=28 max=28
+SPREAD HOUR 05 ticks=199125 median=24 p90=28 max=28
+SPREAD HOUR 06 ticks=143641 median=24 p90=28 max=28
+SPREAD HOUR 07 ticks=211219 median=25 p90=28 max=28
+SPREAD HOUR 08 ticks=202334 median=23 p90=28 max=28
+SPREAD HOUR 09 ticks=153922 median=22 p90=27 max=28
+SPREAD HOUR 10 ticks=173806 median=22 p90=27 max=28
+SPREAD HOUR 11 ticks=153844 median=21 p90=27 max=28
+SPREAD HOUR 12 ticks=143089 median=21 p90=27 max=28
+SPREAD HOUR 13 ticks=142510 median=21 p90=27 max=28
+SPREAD HOUR 14 ticks=164443 median=22 p90=27 max=28
+SPREAD HOUR 15 ticks=217064 median=23 p90=28 max=28
+SPREAD HOUR 16 ticks=234776 median=23 p90=28 max=28
+SPREAD HOUR 17 ticks=237283 median=23 p90=27 max=28
+SPREAD HOUR 18 ticks=213973 median=21 p90=27 max=28
+SPREAD HOUR 19 ticks=187794 median=21 p90=27 max=28
+SPREAD HOUR 20 ticks=165660 median=21 p90=27 max=28
+SPREAD HOUR 21 ticks=148047 median=21 p90=27 max=28
+SPREAD HOUR 22 ticks=145563 median=21 p90=27 max=28
+SPREAD HOUR 23 ticks=75786 median=28 p90=28 max=28
+DONE
